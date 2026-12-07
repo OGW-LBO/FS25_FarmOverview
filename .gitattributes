@@ -1,0 +1,19 @@
+# Zeilenenden. Ohne diese Datei entscheidet die Git-Einstellung des
+# jeweiligen Rechners, und beim Commit vom 07.12.2026 wurden deshalb vierzehn
+# Dateien komplett neu geschrieben, obwohl sich nur ein paar Zeilen geaendert
+# hatten - der Diff war dadurch dreimal so lang wie die echte Aenderung.
+#
+# Im Repository steht ab jetzt immer LF, auch im Arbeitsverzeichnis. Der
+# Landwirtschafts-Simulator liest Lua und XML mit beiden Zeilenenden, und
+# jeder Editor unter Windows kommt mit LF zurecht.
+* text=auto eol=lf
+
+# Dateien, die Git nie anfassen darf. Eine Textumwandlung macht sie kaputt.
+*.dds binary
+*.png binary
+*.jpg binary
+*.zip binary
+*.i3d binary
+*.gdm binary
+*.shapes binary
+*.ogg binary
