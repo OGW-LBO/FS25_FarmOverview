@@ -561,6 +561,15 @@ function FruchtfolgeAdvisor.stabilisiereEmpfehlung(fi, recs)
     -- Namen - nach der Ernte wird die geerntete Frucht zur Vorfrucht -, also
     -- wird nur noch gegen einen echten Namen verworfen. Gemeldet am
     -- 29.11.2026: eine Empfehlung fiel weg, ohne dass jemand am Feld war.
+    -- Dieselbe Frucht eine Stufe tiefer ist auch keine Aenderung. Ohne den
+    -- Fruchtfolge-Mod liefert getPreviousFruit gar nichts; die Vorfrucht
+    -- kommt dann aus unserem eigenen Gedaechtnis, und das greift erst, wenn
+    -- auf dem Feld nichts mehr steht. Auf der Stoppel ist die geerntete
+    -- Frucht also noch die Feldfrucht, nach dem Grubbern rutscht genau sie
+    -- auf den Platz der Vorfrucht - aus Sicht der Fruchtfolge hat sich
+    -- nichts getan, der Mod warf die Empfehlung aber weg und wuerfelte neu.
+    -- Feld 46 und 47 am 07.12.2026: der Vorschlag wechselte mitten in der
+    -- Saatbettbereitung, erst Sojabohnen, dann Zuckerrueben, dann Triticale.
     local wechsel = nil
     if istServer and merk ~= nil then
         local grund, art = nil, nil
@@ -568,7 +577,8 @@ function FruchtfolgeAdvisor.stabilisiereEmpfehlung(fi, recs)
             art = "s"
             grund = string.format("auf dem Feld steht jetzt %s (vorher %s)",
                 tostring(fi.currentFruit), tostring(merk.currentFruit or "nichts"))
-        elseif fi.prevFruit ~= nil and merk.prevFruit ~= fi.prevFruit then
+        elseif fi.prevFruit ~= nil and merk.prevFruit ~= fi.prevFruit
+                and fi.prevFruit ~= merk.currentFruit then
             art = "v"
             grund = string.format("Vorfrucht ist jetzt %s (vorher %s)",
                 tostring(fi.prevFruit), tostring(merk.prevFruit or "keine"))
