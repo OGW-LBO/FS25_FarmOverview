@@ -33,7 +33,25 @@ Auf einem Dedicated Server gehoert sie in dessen Mods-Ordner.
 
 ## Stand
 
-Version 1.2.0.0, gebaut gegen descVersion 115.
+Version 1.3.0.3, gebaut gegen descVersion 115.
+
+## Beim Update von 1.2.0.0
+
+Kein neuer Spielstand noetig. Bodengesundheit, Vorfrucht, abgewaehlte
+Fruechte, uebernommene Aufgaben und alle Einstellungen bleiben stehen -
+gespeichert wird unveraendert in `fruchtfolgeAdvisor.xml` im Ordner des
+Spielstands. Die alte ZIP wird einfach ueberschrieben, sie heisst gleich,
+und eine andere Spielversion braucht es nicht.
+
+Im Mehrspieler muessen Server und alle Mitspieler auf 1.3.0.3 sein: seit
+dieser Fassung laufen zusaetzliche Nachrichten zwischen ihnen
+(`TopCropEvent` verteilt die Saatfruechte, `PlanCropEvent` meldet dem Server
+eine selbst gewaehlte Frucht).
+
+Zwei Sachen sehen danach anders aus. Die Einstellungen und die
+Fruchtauswahl kann nur noch aendern, wer selbst Server ist oder sich als
+Admin angemeldet hat. Und die Saatfrucht-Empfehlungen werden beim ersten
+Start einmal neu ermittelt - sie stehen nicht im Spielstand.
 
 ## Discord
 

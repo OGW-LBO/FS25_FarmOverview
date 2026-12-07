@@ -81,14 +81,20 @@
                 </ThreePartBitmap>
             </GuiElement>
 
-            <!-- Einstellungen: native Auswahlfelder, standardmaessig unsichtbar -->
+            <!-- Einstellungen: native Auswahlfelder, standardmaessig unsichtbar.
+                 Der Balken rechts gehoert zu diesem Rahmen und ist ein
+                 zweiter, eigener - die Liste darueber hat ihren schon, und
+                 ein Slider kann immer nur an einem Element haengen. -->
             <GuiElement profile="faListFrame" position="15px -20px" size="1490px 700px">
+            <ThreePartBitmap profile="fs25_listSliderBox" id="faSetSliderBox" visible="false">
+                <Slider profile="fs25_listSlider" id="faSetSlider" />
+            </ThreePartBitmap>
             <ScrollingLayout profile="fs25_settingsLayout" id="faSettingsLayout" visible="false">
 
-                <Bitmap profile="faSetRow" id="rowNurHofPC" visible="false">
-                    <BinaryOption profile="fs25_settingsBinaryOption" onClick="onClickCheckbox" id="chkNurHofPC" />
-                    <Text profile="fs25_settingsMultiTextOptionTitle" text="$l10n_fa_set_nurhofpc" />
-                </Bitmap>
+                <!-- Steht nur bei Mitspielern ohne Admin-Rechte: alles
+                     darunter gilt fuer den ganzen Server und ist fuer sie
+                     gesperrt. -->
+                <Text profile="fs25_settingsSectionHeader" name="sectionHeader" id="faAdminHinweis" visible="false" text="$l10n_fa_set_admin_only" />
 
                 <Bitmap profile="faSetRow">
                     <BinaryOption profile="fs25_settingsBinaryOption" onClick="onClickCheckbox" id="chkEnabled" />

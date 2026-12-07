@@ -46,6 +46,16 @@ function CropSelectionEvent:readStream(streamId, connection)
     self.hasData = streamReadBool(streamId)
     if self.hasData then
         local liste = streamReadString(streamId)
+        -- Auf dem Server zaehlt nur, was von einem Admin kommt: die Auswahl
+        -- gilt fuer alle. Gelesen wird der String trotzdem, sonst verrutscht
+        -- der Stream - uebernommen wird er dann nicht.
+        self.abgelehnt = (not connection:getIsServer())
+            and not (FruchtfolgeAdvisor ~= nil and FruchtfolgeAdvisor.istAdminVerbindung ~= nil
+                     and FruchtfolgeAdvisor.istAdminVerbindung(connection))
+        if self.abgelehnt then
+            self:run(connection)
+            return
+        end
         if CropRotationData ~= nil and CropRotationData.deserializeDisabled ~= nil then
             CropRotationData.deserializeDisabled(liste)
         end
@@ -63,6 +73,13 @@ function CropSelectionEvent:run(connection)
     local empfaengerIstClient = connection:getIsServer()
 
     if self.hasData then
+        if self.abgelehnt then
+            -- Kein Admin: Auswahl nicht uebernommen, der Absender bekommt den
+            -- gueltigen Stand zurueck.
+            Logging.info("[FarmOverview] Fruchtauswahl abgelehnt: Absender ist kein Admin.")
+            connection:sendEvent(CropSelectionEvent.new(true))
+            return
+        end
         if not empfaengerIstClient then
             -- Server hat eine Aenderung erhalten -> sichern und verteilen.
             if FruchtfolgeAdvisor ~= nil and FruchtfolgeAdvisor.saveSettings ~= nil then

@@ -397,7 +397,13 @@ function RecommendationEngine.recommendForField(fieldInfo, storageTotals, animal
         end
     end
 
-    table.sort(results, function(a, b) return a.totalScore > b.totalScore end)
+    -- Bei genau gleichen Punkten entscheidet der Fruchtname, nicht die
+    -- Laune von table.sort. Sonst koennten zwei Rechner dieselbe Rechnung
+    -- in verschiedener Reihenfolge ablegen und Verschiedenes anzeigen.
+    table.sort(results, function(a, b)
+        if a.totalScore ~= b.totalScore then return a.totalScore > b.totalScore end
+        return tostring(a.crop) < tostring(b.crop)
+    end)
     return results
 end
 

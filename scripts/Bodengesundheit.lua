@@ -417,24 +417,32 @@ function Bodengesundheit.writeCfgStream(streamId)
     streamWriteFloat32(streamId, cfg.healthScale or 0.5)
 end
 
-function Bodengesundheit.readCfgStream(streamId)
+--- @param verwerfen boolean  true = Werte lesen und wegwerfen. Der Server tut
+---        das bei einem Vorschlag, der nicht von einem Admin kommt: gelesen
+---        werden MUSS der Stream trotzdem, sonst verrutscht alles Folgende.
+function Bodengesundheit.readCfgStream(streamId, verwerfen)
     local cfg = Bodengesundheit.cfg
+    if verwerfen then cfg = {} end
     for _, k in ipairs(Bodengesundheit.CFG_BOOLS) do
         cfg[k] = streamReadBool(streamId)
     end
     -- Von den Werten haengt die Anzeige ab (u. a. welche Feldarbeiten im
     -- Aufgabenzettel stehen). Eine offene Seite zieht deshalb sofort nach,
     -- statt bis zur naechsten Live-Auswertung zu warten.
-    Bodengesundheit.cfgEmpfangen = true
-    Bodengesundheit.notifyCfgListeners()
+    if not verwerfen then
+        Bodengesundheit.cfgEmpfangen = true
+        Bodengesundheit.notifyCfgListeners()
+    end
     local preset    = streamReadString(streamId)
     if preset ~= nil and preset ~= "" then cfg.preset = preset end
     cfg.startHealth = streamReadFloat32(streamId)
     cfg.yieldMin    = streamReadFloat32(streamId)
     cfg.yieldMax    = streamReadFloat32(streamId)
     cfg.healthScale = streamReadFloat32(streamId)
-    Bodengesundheit.displayYieldMin = cfg.yieldMin
-    Bodengesundheit.displayYieldMax = cfg.yieldMax
+    if not verwerfen then
+        Bodengesundheit.displayYieldMin = cfg.yieldMin
+        Bodengesundheit.displayYieldMax = cfg.yieldMax
+    end
 end
 
 -- Gedaechtnis-String  "12=73.5:WHEAT:BARLEY:harvested;7=61:MAIZE::growing"

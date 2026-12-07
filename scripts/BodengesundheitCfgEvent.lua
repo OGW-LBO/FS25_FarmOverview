@@ -40,8 +40,15 @@ end
 function BodengesundheitCfgEvent:readStream(streamId, connection)
     self.hasData = streamReadBool(streamId)
     if self.hasData then
+        -- Empfaenger ist der Server (connection:getIsServer() == false)?
+        -- Dann zaehlt nur, was von einem Admin kommt. Gelesen wird der Stream
+        -- in jedem Fall, sonst verrutscht alles Folgende - die Werte eines
+        -- Fremdvorschlags landen aber in einer Wegwerf-Tabelle.
+        self.abgelehnt = (not connection:getIsServer())
+            and not (FruchtfolgeAdvisor ~= nil and FruchtfolgeAdvisor.istAdminVerbindung ~= nil
+                     and FruchtfolgeAdvisor.istAdminVerbindung(connection))
         if Bodengesundheit ~= nil and Bodengesundheit.readCfgStream ~= nil then
-            Bodengesundheit.readCfgStream(streamId)
+            Bodengesundheit.readCfgStream(streamId, self.abgelehnt)
         end
     end
     self:run(connection)
@@ -53,6 +60,14 @@ function BodengesundheitCfgEvent:run(connection)
     local empfaengerIstClient = connection:getIsServer()
 
     if self.hasData then
+        if self.abgelehnt then
+            -- Kein Admin: Vorschlag verworfen. Der Absender bekommt den
+            -- gueltigen Stand zurueck, damit sein Menue nicht falsch stehen
+            -- bleibt.
+            Logging.info("[FarmOverview] Einstellungsaenderung abgelehnt: Absender ist kein Admin.")
+            connection:sendEvent(BodengesundheitCfgEvent.new(true))
+            return
+        end
         if not empfaengerIstClient then
             -- Server hat einen Aenderungsvorschlag erhalten -> sichern und verteilen.
             if Bodengesundheit ~= nil then

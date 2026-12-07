@@ -24,6 +24,38 @@ local function F(key, fallback, ...)
     return string.format(L(key, fallback), ...)
 end
 
+-- -- Wer darf die gemeinsamen Einstellungen aendern? --------------------------
+-- Einstellungen und Fruchtauswahl gelten fuer den ganzen Server: der Server
+-- legt sie in den Spielstand und verteilt sie an alle. Ohne Pruefung konnte
+-- jeder Mitspieler sie umstellen. Zustaendig ist deshalb nur noch, wer das
+-- Spiel selbst haelt (Einzelspieler, Host) oder als Admin angemeldet ist.
+--
+-- Muster des Spiels:
+--   im Menue      g_currentMission:getIsServer() or g_currentMission.isMasterUser
+--                 (FarmlandManager.lua:573)
+--   auf dem Server  userManager:getUserByConnection(conn):getIsMasterUser()
+--                 (PlayerSetFarmEvent.lua:78)
+-- Die zweite Pruefung ist die wichtigere: die erste sperrt nur die Bedienung,
+-- eine veraenderte Kopie der Mod wuerde sie umgehen.
+function FruchtfolgeAdvisor.istAdmin()
+    if g_currentMission == nil then return true end
+    if g_currentMission.getIsServer ~= nil and g_currentMission:getIsServer() then
+        return true
+    end
+    return g_currentMission.isMasterUser == true
+end
+
+--- Darf der Absender dieser Verbindung die Einstellungen aendern?
+--- Nur auf dem Server sinnvoll - dort kommt die Verbindung des Clients an.
+function FruchtfolgeAdvisor.istAdminVerbindung(connection)
+    if connection == nil then return false end
+    local um = (g_currentMission ~= nil) and g_currentMission.userManager or nil
+    if um == nil or um.getUserByConnection == nil then return false end
+    local user = um:getUserByConnection(connection)
+    if user == nil or user.getIsMasterUser == nil then return false end
+    return user:getIsMasterUser() == true
+end
+
 -- ObsoleteFiles/l10n-Nachweis: Der ModHub-TestRunner erkennt nur LITERALE
 -- getText("...")-Aufrufe. Da alle echten Zugriffe ueber L(key) mit einer
 -- Variablen laufen, werden hier einmalig alle i18n-Keys literal referenziert,
@@ -31,6 +63,10 @@ end
 function FruchtfolgeAdvisor.referenceL10n()
     if g_i18n == nil or g_i18n.getText == nil then return end
     g_i18n:getText("fa_title")
+    g_i18n:getText("fa_set_admin_only")
+    g_i18n:getText("fa_plan_hint")
+    g_i18n:getText("fa_plan_off")
+    g_i18n:getText("fa_plan_mark")
     g_i18n:getText("fa_herd_sell")
     g_i18n:getText("fa_h_agehealth")
     g_i18n:getText("fa_h_advice")
@@ -185,18 +221,29 @@ FruchtfolgeAdvisor.KRITISCH_MONATE = 1.5
 FruchtfolgeAdvisor.MAX_TIERGRUPPEN = 6
 
 -- Empfehlungs-Gedaechtnis (gegen Springen der Saatfrucht) ------------------
--- buildCache rechnet alle 5 s neu. Lagerverbrauch, frische Ernten und die Kette
--- usage/plannedStorage ueber die Felder verschieben die Punkte staendig ein
--- wenig; liegen zwei Fruechte dicht beieinander, tauschten sie dadurch laufend
--- die Spitze, obwohl sich am Feld nichts geaendert hat.
+-- buildCache rechnet alle 5 s neu, und rund die Haelfte der Punkte einer Frucht
+-- haengt am Lagerbestand: Tiere fressen, Produktionen verbrauchen, die
+-- Reichweite wandert also auch dann, wenn am Feld selbst nichts passiert. Dazu
+-- kommt die Kette usage/plannedStorage ueber die Felder - kippt ein Feld,
+-- ruecken alle folgenden um 0.06 Punkte, und das war mehr als die frueher hier
+-- stehende Hysterese von 0.05. Im Spiel wechselte die Saatfrucht darum nach
+-- wenigen Minuten, teils gleich auf mehreren Feldern (gemeldet 27.11.2026).
 --   [fieldId] = { crop = "OAT", currentFruit = ..., prevFruit = ... }
--- Die gemerkte Frucht bleibt vorn, solange der neue Spitzenreiter nicht
--- mindestens HYSTERESE_SCORE besser ist. Vergessen wird sie nur, wenn sich am
--- Feld wirklich etwas tut (bestellt oder abgeerntet -> currentFruit/prevFruit).
--- Rein lokal und ohne Zufall: Jeder Client rechnet mit denselben Werten und
--- kommt auf dasselbe Ergebnis, es wird also nichts uebers Netz geschickt.
+-- Jetzt gilt: einmal ermittelt, bleibt die Frucht der Vorschlag - ohne
+-- Punktevergleich. Vergessen wird sie nur, wenn am Feld wirklich etwas
+-- passiert ist (bestellt oder abgeerntet -> currentFruit/prevFruit) oder wenn
+-- sie als Kandidat wegfaellt (in den Einstellungen abgewaehlt oder selbst die
+-- Feldfrucht). Von Hand neu ermitteln geht mit faNeuEmpfehlen.
 FruchtfolgeAdvisor.lastTop = {}
-FruchtfolgeAdvisor.HYSTERESE_SCORE = 0.05
+-- Abstand, in dem der Server einer Mehrspieler-Runde von sich aus nachrechnet
+-- (siehe update). Drei Minuten: eng genug, dass eine Aussaat zeitnah bei allen
+-- ankommt, weit genug, dass der Durchlauf nicht auffaellt.
+FruchtfolgeAdvisor.RECHENTAKT_MS = 180000
+-- Protokoll der letzten Verwuerfe (Konsolenbefehl faVerworfen). Es steht die
+-- Frage im Raum, warum eine Empfehlung fallen gelassen wurde, obwohl auf dem
+-- Feld nichts passiert ist - geraten wurde dabei oft genug.
+FruchtfolgeAdvisor.verwuerfe = {}
+FruchtfolgeAdvisor.VERWURF_MAX = 40
 -- Wie viele knappe Fruechte die Bedarfszeile nennt. Gilt auch fuer das "!" in
 -- den Feldzeilen, damit Zeile und Markierung dieselben Fruechte meinen.
 FruchtfolgeAdvisor.KNAPP_MAX_ANZEIGE = 5
@@ -266,6 +313,221 @@ local function statusColor(months)
     return C.red
 end
 
+--- Gemerkte Empfehlungen als Text, fuer die Uebertragung an die Clients.
+--- Je Eintrag "feldId=frucht,aktuelleFrucht,vorfrucht", getrennt mit Semikolon.
+--- Leere Felder bleiben leer - nil und "" sind beim Vergleich gleichwertig.
+function FruchtfolgeAdvisor.serializeTopCrops(nurVonHand)
+    local teile = {}
+    for key, eintrag in pairs(FruchtfolgeAdvisor.lastTop) do
+        if type(eintrag) == "table" and eintrag.crop ~= nil
+                and (not nurVonHand or eintrag.vonHand == true) then
+            -- Viertes Feld: 1 heisst "vom Spieler gesetzt". Aeltere Staende
+            -- haben es nicht, string.match liefert dort nil - das zaehlt als 0.
+            -- Feld 5 bis 7 sagen, warum der Vorschlag zuletzt gewechselt hat:
+            -- verdraengte Frucht, Kuerzel, ausloesende Frucht. Als Kuerzel und
+            -- nicht als Satz, damit jeder den Grund in seiner Sprache liest.
+            local zeile = string.format("%s=%s,%s,%s,%s",
+                tostring(key), tostring(eintrag.crop),
+                tostring(eintrag.currentFruit or ""), tostring(eintrag.prevFruit or ""),
+                eintrag.vonHand and "1" or "0")
+            -- Die drei Grund-Felder nur anhaengen, wenn es auch einen Grund
+            -- gibt. Sonst stuenden ueberall leere Kommas; der Leser probiert
+            -- die Formate ohnehin von lang nach kurz durch.
+            if eintrag.wechselVon ~= nil and eintrag.wechselArt ~= nil then
+                zeile = zeile .. string.format(",%s,%s,%s",
+                    tostring(eintrag.wechselVon), tostring(eintrag.wechselArt),
+                    tostring(eintrag.wechselFrucht or ""))
+            end
+            teile[#teile + 1] = zeile
+        end
+    end
+    table.sort(teile)
+    return table.concat(teile, ";")
+end
+
+--- Client: Stand des Servers uebernehmen.
+function FruchtfolgeAdvisor.applyRemoteTopCrops(text, erstes, letztes)
+    if erstes then
+        FruchtfolgeAdvisor.lastTop = {}
+    end
+    for stueck in string.gmatch(tostring(text or ""), "[^;]+") do
+        local key, rest = string.match(stueck, "^([^=]+)=(.*)$")
+        if key ~= nil then
+            -- Von neu nach alt durchprobieren: sieben Felder (mit Wechselgrund),
+            -- vier (mit Kennzeichen) oder drei. So bleibt ein Stand lesbar, der
+            -- aus einer aelteren Fassung kommt.
+            local crop, akt, vor, hand, wVon, wArt, wFrucht =
+                string.match(rest, "^([^,]*),([^,]*),([^,]*),([^,]*),([^,]*),([^,]*),([^,]*)$")
+            if crop == nil then
+                crop, akt, vor, hand = string.match(rest, "^([^,]*),([^,]*),([^,]*),([^,]*)$")
+            end
+            if crop == nil then
+                crop, akt, vor = string.match(rest, "^([^,]*),([^,]*),([^,]*)$")
+            end
+            if crop ~= nil and crop ~= "" then
+                FruchtfolgeAdvisor.lastTop[tonumber(key) or key] = {
+                    crop          = crop,
+                    currentFruit  = (akt ~= "") and akt or nil,
+                    prevFruit     = (vor ~= "") and vor or nil,
+                    vonHand       = (hand == "1") or nil,
+                    wechselVon    = (wVon ~= nil and wVon ~= "") and wVon or nil,
+                    wechselArt    = (wArt ~= nil and wArt ~= "") and wArt or nil,
+                    wechselFrucht = (wFrucht ~= nil and wFrucht ~= "") and wFrucht or nil,
+                }
+            end
+        end
+    end
+    if letztes and FruchtfolgeAdvisor.buildCache ~= nil then
+        -- Die Empfehlung haengt daran, also gleich neu rechnen
+        FruchtfolgeAdvisor.buildCache()
+    end
+end
+
+--- Stand eines Feldes aus dem Cache. Gebraucht, um beim Setzen eines Plans
+--- festzuhalten, wie das Feld dabei aussah - aendert sich das spaeter (gesaet
+--- oder geerntet), ist der Plan erledigt und wird vergessen.
+local function feldStand(fieldId)
+    local c = FruchtfolgeAdvisor.cache
+    if c == nil or c.fields == nil then return nil, nil end
+    for _, entry in ipairs(c.fields) do
+        local fi = entry.fieldInfo
+        if fi ~= nil and fi.fieldId == fieldId then
+            return fi.currentFruit, fi.prevFruit
+        end
+    end
+    return nil, nil
+end
+
+--- Saatfrucht fuer ein Feld von Hand festlegen. Sie gilt dann ueberall dort,
+--- wo der Mod sonst seine eigene Empfehlung nimmt: Feldliste, Saat-Aufgabe,
+--- Stickstoffziel beim Duengen (nur mit Precision Farming) und die
+--- Vorausschau aufs Lager. crop = nil loescht den Plan.
+--- Gehoert auf den Server; ein Client nimmt FruchtfolgeAdvisor.planAendern.
+function FruchtfolgeAdvisor.setzePlan(fieldId, crop)
+    if fieldId == nil then return false end
+    if crop == nil or crop == "" then
+        FruchtfolgeAdvisor.lastTop[fieldId] = nil
+    else
+        local akt, vor = feldStand(fieldId)
+        FruchtfolgeAdvisor.lastTop[fieldId] = {
+            crop         = crop,
+            currentFruit = akt,
+            prevFruit    = vor,
+            vonHand      = true,
+        }
+    end
+    -- Der Stand hat sich geaendert: verteilen und sichern.
+    FruchtfolgeAdvisor._topCropsVerteilt = nil
+    if g_server ~= nil then
+        FruchtfolgeAdvisor._topCropsDirty = true
+        if FruchtfolgeAdvisor.saveSettings ~= nil then
+            FruchtfolgeAdvisor.saveSettings()
+        end
+    end
+    if FruchtfolgeAdvisor.buildCache ~= nil then
+        FruchtfolgeAdvisor.buildCache()
+    end
+    return true
+end
+
+--- Aus der Oberflaeche gerufen. Auf dem Server direkt, als Client ueber den
+--- Server - der bleibt auch hier massgeblich und verteilt den Stand an alle.
+--- Planen darf jeder auf dem Hof: das ist Arbeitsplanung wie das Uebernehmen
+--- einer Aufgabe, keine serverweite Einstellung.
+function FruchtfolgeAdvisor.planAendern(fieldId, crop)
+    if g_server ~= nil then
+        FruchtfolgeAdvisor.setzePlan(fieldId, crop)
+    elseif PlanCropEvent ~= nil and PlanCropEvent.send ~= nil then
+        PlanCropEvent.send(fieldId, crop)
+    end
+end
+
+--- Ist die Frucht dieses Feldes vom Spieler gesetzt?
+function FruchtfolgeAdvisor.istPlan(fieldId)
+    local e = FruchtfolgeAdvisor.lastTop[fieldId]
+    return e ~= nil and e.vonHand == true
+end
+
+--- Konsole: gemerkte Saatfrucht-Empfehlungen verwerfen, damit sie beim
+--- naechsten Durchlauf neu ermittelt werden. Ohne das kaeme man nur durch
+--- Aussaat oder Ernte zu einem anderen Vorschlag. Mit Feldnummer nur dieses
+--- Feld, ohne Angabe alle.
+--- Auf einem Client wirkt der Befehl nur bis zum naechsten Serverstand -
+--- verbindlich ist, was der Server merkt.
+function FruchtfolgeAdvisor.neuEmpfehlenCmd(_, nrText)
+    local nr = tonumber(nrText)
+    if nr ~= nil then
+        local vorher = FruchtfolgeAdvisor.lastTop[nr]
+        FruchtfolgeAdvisor.lastTop[nr] = nil
+        print(string.format("Feld %d: gemerkte Empfehlung %s verworfen.",
+            nr, (vorher ~= nil) and tostring(vorher.crop) or "(keine)"))
+    else
+        local n = 0
+        for _ in pairs(FruchtfolgeAdvisor.lastTop) do n = n + 1 end
+        FruchtfolgeAdvisor.lastTop = {}
+        print(string.format("%d gemerkte Empfehlungen verworfen.", n))
+    end
+    FruchtfolgeAdvisor._topCropsVerteilt = nil
+    if FruchtfolgeAdvisor.buildCache ~= nil then
+        FruchtfolgeAdvisor.buildCache()
+    end
+    if g_server == nil then
+        print("Hinweis: Du bist Client. Verbindlich ist der Stand des Servers,"
+            .. " beim naechsten Abgleich kommt er zurueck.")
+    end
+end
+
+--- Ist dieser Rechner der Server einer Mehrspieler-Runde? Nur dann muss er
+--- von sich aus rechnen (siehe Rechentakt in update). Im Einzelspieler
+--- genuegt der Aufbau beim Oeffnen der Seite.
+local function istMehrspielerServer()
+    if g_server == nil then return false end
+    if g_dedicatedServerInfo ~= nil then return true end
+    local mi = g_currentMission ~= nil and g_currentMission.missionDynamicInfo or nil
+    return mi ~= nil and mi.isMultiplayer == true
+end
+
+--- Haelt fest, dass eine gemerkte Empfehlung fallen gelassen wurde, und warum.
+--- Landet im Log des Servers und im Ringpuffer (faVerworfen).
+function FruchtfolgeAdvisor.merkeVerwurf(fieldId, merk, grund)
+    local zeit = ""
+    if g_currentMission ~= nil and g_currentMission.environment ~= nil then
+        local e = g_currentMission.environment
+        zeit = string.format("Tag %s, %02d:%02d - ", tostring(e.currentDay or "?"),
+            math.floor((e.dayTime or 0) / 3600000) % 24,
+            math.floor((e.dayTime or 0) / 60000) % 60)
+    end
+    local text = string.format("%sFeld %s: Empfehlung %s fallen gelassen - %s%s",
+        zeit, tostring(fieldId), tostring(merk.crop), grund,
+        (merk.vonHand == true) and " ACHTUNG: war selbst gewaehlt" or "")
+    if Logging ~= nil and Logging.info ~= nil then
+        Logging.info("[FarmOverview] " .. text)
+    end
+    table.insert(FruchtfolgeAdvisor.verwuerfe, 1, text)
+    while #FruchtfolgeAdvisor.verwuerfe > FruchtfolgeAdvisor.VERWURF_MAX do
+        table.remove(FruchtfolgeAdvisor.verwuerfe)
+    end
+end
+
+--- Konsole: die letzten Verwuerfe zeigen. Auf dem Server gefuehrt - ein Client
+--- hat hier nichts stehen, weil er selbst nichts mehr fallen laesst.
+function FruchtfolgeAdvisor.verwurfDump()
+    print("=== FA-VERWORFEN (neueste zuerst) ===")
+    if g_server == nil then
+        print("  Du bist Client. Gefuehrt wird die Liste auf dem Server -")
+        print("  dort im log.txt nach '[FarmOverview] ... fallen gelassen' suchen.")
+        return
+    end
+    local n = #FruchtfolgeAdvisor.verwuerfe
+    if n == 0 then
+        print("  Nichts fallen gelassen, seit der Server laeuft.")
+        return
+    end
+    for i = 1, n do
+        print("  " .. FruchtfolgeAdvisor.verwuerfe[i])
+    end
+end
+
 -- Haelt die Empfehlung eines Feldes stabil (siehe FruchtfolgeAdvisor.lastTop).
 -- Gibt die Frucht zurueck, die fuer dieses Feld gilt, und sortiert sie dabei in
 -- `recs` nach vorn. Rueckgabe nil nur, wenn es gar keine Empfehlung gibt.
@@ -277,13 +539,51 @@ function FruchtfolgeAdvisor.stabilisiereEmpfehlung(fi, recs)
     -- Wer ohne Gedaechtnis oben staende - nur fuer die Diagnose (faFeld).
     local rohCrop = neu.crop
 
+    local istServer = (g_server ~= nil)
     local merk = FruchtfolgeAdvisor.lastTop[key]
 
     -- Am Feld hat sich etwas getan (bestellt, geerntet, Vorfrucht gewandert):
-    -- dann ist die alte Empfehlung gegenstandslos.
-    if merk ~= nil and (merk.currentFruit ~= fi.currentFruit
-            or merk.prevFruit ~= fi.prevFruit) then
-        merk = nil
+    -- dann ist die alte Empfehlung gegenstandslos. Aber nur der SERVER vergisst
+    -- sie - ein Client sieht das Feld teils anders. prevFruit kommt aus
+    -- g_cropRotation.historyStateManager (eine Bitvektorkarte, beim Client im
+    -- Mehrspieler nicht zwingend belegt) und als Rueckfall aus fruitMemory, das
+    -- der Client in getOwnFields auch selbst fuellt. Wich davon nur ein Feld ab,
+    -- warf der Client die Angabe des Servers weg und nahm seinen eigenen
+    -- Spitzenreiter - und weil der Server danach nichts mehr schickte, blieb es
+    -- dabei. Genau das war der Grund, dass Mitspieler weiter verschiedene
+    -- Fruechte sahen (gemeldet 28.11.2026, trotz der Verteilung aus 1.2.1.0).
+    -- Ein Wert, der auf nil faellt, zaehlt dabei NICHT als Aenderung.
+    -- getCurrentFruit kommt ueber vier Pfade mit Rueckfaellen (getFieldState,
+    -- fieldState, ein einzelner Punkt der DensityMap am Feldmittelpunkt,
+    -- plannedFruitTypeIndex); liefert einer davon einmal nichts, war das
+    -- bisher schon "am Feld hat sich etwas getan". Eine Frucht verschwindet
+    -- aber nicht von selbst. Aussaat und Ernte melden immer einen NEUEN
+    -- Namen - nach der Ernte wird die geerntete Frucht zur Vorfrucht -, also
+    -- wird nur noch gegen einen echten Namen verworfen. Gemeldet am
+    -- 29.11.2026: eine Empfehlung fiel weg, ohne dass jemand am Feld war.
+    local wechsel = nil
+    if istServer and merk ~= nil then
+        local grund, art = nil, nil
+        if fi.currentFruit ~= nil and merk.currentFruit ~= fi.currentFruit then
+            art = "s"
+            grund = string.format("auf dem Feld steht jetzt %s (vorher %s)",
+                tostring(fi.currentFruit), tostring(merk.currentFruit or "nichts"))
+        elseif fi.prevFruit ~= nil and merk.prevFruit ~= fi.prevFruit then
+            art = "v"
+            grund = string.format("Vorfrucht ist jetzt %s (vorher %s)",
+                tostring(fi.prevFruit), tostring(merk.prevFruit or "keine"))
+        end
+        if grund ~= nil then
+            FruchtfolgeAdvisor.merkeVerwurf(key, merk, grund)
+            -- Fuer die Anzeige aufheben: Grossbuchstabe heisst, dass hier eine
+            -- selbst gewaehlte Frucht weggefallen ist - das soll auffallen.
+            wechsel = {
+                von    = merk.crop,
+                art    = (merk.vonHand == true) and string.upper(art) or art,
+                frucht = (art == "s") and fi.currentFruit or fi.prevFruit,
+            }
+            merk = nil
+        end
     end
 
     if merk ~= nil and merk.crop ~= neu.crop then
@@ -297,21 +597,67 @@ function FruchtfolgeAdvisor.stabilisiereEmpfehlung(fi, recs)
                 break
             end
         end
-        if alt ~= nil and (neu.totalScore or 0) - (alt.totalScore or 0)
-                < FruchtfolgeAdvisor.HYSTERESE_SCORE then
+        -- Kein Punktevergleich: steht die gemerkte Frucht noch zur Wahl,
+        -- bleibt sie der Vorschlag. Die Punkte wandern mit dem Lagerbestand,
+        -- und eine Anzeige, die von sich aus umspringt, kostet im Mehrspieler
+        -- nur Vertrauen - niemand weiss dann noch, was eigentlich gilt.
+        if alt ~= nil then
             table.remove(recs, altIdx)
             table.insert(recs, 1, alt)
             neu = alt
         end
     end
 
-    FruchtfolgeAdvisor.lastTop[key] = {
-        crop         = neu.crop,
-        currentFruit = fi.currentFruit,
-        prevFruit    = fi.prevFruit,
-        -- gesetzt, wenn die Hysterese gerade gegriffen hat
-        gehaltenStatt = (neu.crop ~= rohCrop) and rohCrop or nil,
-    }
+    -- Verbindlich ist der SERVER: er verteilt seinen Stand ueber TopCropEvent,
+    -- und der ueberschreibt beim Client alles. Vorher hing jeder Rechner an
+    -- dem, was er zuerst gesehen hatte (am 22.11.2026 im Spiel beobachtet,
+    -- Feld 66: Sonnenblumen beim einen, Triticale beim anderen - und daraus
+    -- wurde sogar eine andere Schrittfolge, weil Triticale mehr Stickstoff
+    -- braucht). Der Client merkt sich seine Wahl trotzdem, sonst waere seine
+    -- Anzeige in den Sekunden bis zum ersten Serverstand wieder am Wandern.
+    -- Hat der Spieler die Frucht selbst gewaehlt, bleibt sie seine Wahl - das
+    -- Kennzeichen ueberlebt das Neurechnen. Es faellt nur weg, wenn die Frucht
+    -- gar nicht mehr zur Wahl steht (abgewaehlt oder selbst die Feldfrucht);
+    -- dann ist der Plan gegenstandslos und der Mod empfiehlt wieder selbst.
+    local vonHand = (merk ~= nil and merk.vonHand == true and neu.crop == merk.crop)
+
+    -- Gepflegt wird das Gedaechtnis nur vom Server. Der Client legt einen
+    -- Eintrag lediglich an, wo noch keiner steht - das sind die Sekunden
+    -- zwischen Beitritt und erstem Serverstand, in denen seine Anzeige sonst
+    -- wandern wuerde. Einen vorhandenen Eintrag laesst er stehen, auch seinen
+    -- eigenen: kommt der Serverstand, leert applyRemoteTopCrops die Tabelle
+    -- ohnehin und setzt sie neu.
+    -- Feldzustand festhalten. Ein Wert, der gerade nicht lesbar ist, darf den
+    -- gemerkten nicht ueberschreiben - sonst zaehlt der echte Name beim
+    -- naechsten Durchlauf als Aenderung und die Empfehlung faellt doch noch.
+    -- Steht merk hier nicht mehr, wurde eben verworfen: dann sind die neuen
+    -- Werte gerade der Grund dafuer und gelten unveraendert.
+    local haltCurrent, haltPrev = fi.currentFruit, fi.prevFruit
+    if merk ~= nil then
+        if haltCurrent == nil then haltCurrent = merk.currentFruit end
+        if haltPrev    == nil then haltPrev    = merk.prevFruit end
+    end
+
+    if istServer or FruchtfolgeAdvisor.lastTop[key] == nil then
+        -- Hat der Vorschlag gerade gewechselt, gilt der neue Grund. Sonst den
+        -- letzten weiterreichen: er erklaert, warum der aktuelle Vorschlag da
+        -- steht, und die Frage kommt nicht nur in der Minute des Wechsels auf.
+        local vorher = FruchtfolgeAdvisor.lastTop[key]
+        FruchtfolgeAdvisor.lastTop[key] = {
+            crop         = neu.crop,
+            currentFruit = haltCurrent,
+            prevFruit    = haltPrev,
+            vonHand      = vonHand or nil,
+            wechselVon    = (wechsel ~= nil) and wechsel.von
+                or (vorher ~= nil and vorher.wechselVon) or nil,
+            wechselArt    = (wechsel ~= nil) and wechsel.art
+                or (vorher ~= nil and vorher.wechselArt) or nil,
+            wechselFrucht = (wechsel ~= nil) and wechsel.frucht
+                or (vorher ~= nil and vorher.wechselFrucht) or nil,
+            -- gesetzt, wenn die gemerkte Frucht vorgezogen wurde
+            gehaltenStatt = (neu.crop ~= rohCrop) and rohCrop or nil,
+        }
+    end
     return neu
 end
 
@@ -414,6 +760,19 @@ function FruchtfolgeAdvisor.buildCache()
                 recommendations = recs,
                 top3            = { recs[1], recs[2], recs[3] },
             })
+        end
+
+        -- Haben sich die gemerkten Empfehlungen geaendert, muessen die Clients
+        -- sie erfahren. Verschickt wird erst im update - beim Laden sind die
+        -- Netzwerk-Events noch nicht registriert, und genau dann baut der
+        -- Server seinen ersten Cache. Nach der Festnagelung aendert sich hier
+        -- ohnehin nur noch etwas, wenn bestellt oder geerntet wurde.
+        if g_server ~= nil then
+            local stand = FruchtfolgeAdvisor.serializeTopCrops() or ""
+            if stand ~= FruchtfolgeAdvisor._topCropsVerteilt then
+                FruchtfolgeAdvisor._topCropsVerteilt = stand
+                FruchtfolgeAdvisor._topCropsDirty    = true
+            end
         end
 
         -- Markt-Tipps (defensiv; leere Liste wenn API nicht verfuegbar)
@@ -1399,6 +1758,14 @@ function FruchtfolgeAdvisor.getFieldRows(expandedIdx)
         local expanded = (expandedIdx == i)
         local marker = expanded and "- " or "+ "
         local empf  = (top and (top.displayName or "?")) or "-"
+        -- Vom Spieler selbst gesetzt? Dann ein Zeichen davor und eine andere
+        -- Farbe weiter unten. Ein Wort passt hier nicht: die Spalte hat nur
+        -- 110 px, deshalb steht die Erklaerung in der aufgeklappten Liste.
+        local planGesetzt = (FruchtfolgeAdvisor.istPlan ~= nil)
+            and FruchtfolgeAdvisor.istPlan(fi.fieldId) or false
+        if planGesetzt and top ~= nil then
+            empf = "> " .. empf
+        end
         local bonus = ""
         local bonusC = NR.grey
         if top ~= nil then
@@ -1411,7 +1778,9 @@ function FruchtfolgeAdvisor.getFieldRows(expandedIdx)
         -- Feldnamen und die Empfehlung einfaerben, damit die dringenden Felder aus
         -- der Liste herausstechen. Das "!" steht bewusst in colA (280px) und nicht
         -- vor der Frucht - colE hat nur 110px und liefe sonst in die Bonus-Spalte.
-        local empfC = NR.green
+        -- Eigene Wahl hellblau statt gruen: Gruen heisst "das raet der Mod",
+        -- und als Rat soll es nicht durchgehen, was man selbst eingetragen hat.
+        local empfC = planGesetzt and NR.lblue or NR.green
         local knappMark = ""
         if top ~= nil and c.knappNachCrop ~= nil then
             local knappMonate = c.knappNachCrop[top.crop]
@@ -1440,15 +1809,55 @@ function FruchtfolgeAdvisor.getFieldRows(expandedIdx)
                 { t = "      " .. L("fa_collapse"), col = NR.yellow },
                 { t = "" }, { t = "" }, { t = "" }, { t = "" }, { t = "" },
             } }
+            -- Warum steht hier das, was hier steht? Der Grund lag bisher nur
+            -- im log.txt des Servers - wer als Client spielt, kommt da nicht
+            -- ran. Jetzt steht er da, wo die Frage aufkommt.
+            local w = FruchtfolgeAdvisor.lastTop[fi.fieldId]
+            if top ~= nil and w ~= nil and w.wechselVon ~= nil
+                    and w.wechselArt ~= nil and w.wechselVon ~= top.crop then
+                local warHand = (w.wechselArt == "S" or w.wechselArt == "V")
+                local satz = (string.lower(w.wechselArt) == "s")
+                    and "fa_wechsel_saat" or "fa_wechsel_vor"
+                local txt = string.format(L(satz),
+                    CropRotationData.getCropName(w.wechselVon),
+                    CropRotationData.getCropName(top.crop),
+                    CropRotationData.getCropName(w.wechselFrucht or ""))
+                if warHand then
+                    txt = txt .. " " .. L("fa_wechsel_hand")
+                end
+                out[#out + 1] = { cells = {
+                    { t = "      " .. txt, col = warHand and NR.yellow or NR.grey },
+                    { t = "" }, { t = "" }, { t = "" }, { t = "" }, { t = "" },
+                } }
+            end
+
+            -- Erste Zeile: was ein Klick bewirkt. Ohne den Satz probiert es
+            -- niemand aus - die Liste sah bisher nur nach Anzeige aus.
+            out[#out + 1] = { cells = {
+                { t = "      " .. (planGesetzt and L("fa_plan_off") or L("fa_plan_hint")),
+                  col = planGesetzt and NR.yellow or NR.grey },
+                { t = "" }, { t = "" }, { t = "" }, { t = "" }, { t = "" },
+            }, planField = fi.fieldId, planCrop = planGesetzt and "" or nil }
+
             for rank, rec in ipairs(entry.recommendations) do
                 if rank > 7 then break end
-                local rankCol = (rank == 1 and NR.green) or (rank == 2 and NR.white) or NR.grey
+                -- Die eigene Wahl steht immer auf Platz 1 (stabilisiereEmpfehlung
+                -- sortiert sie dorthin). Sie bekommt deshalb nicht das Gruen des
+                -- Mod-Vorschlags, sondern die Farbe der eigenen Wahl und einen
+                -- Zusatz - sonst liest man sie als Rat des Mods.
+                local istEigene = planGesetzt and rank == 1
+                local rankCol = (istEigene and NR.lblue)
+                    or (rank == 1 and NR.green) or (rank == 2 and NR.white) or NR.grey
                 local bC = ((rec.pfBonus or 0) > 0 and NR.green)
                     or ((rec.pfBonus or 0) < 0 and NR.red) or NR.grey
                 local proj = (rec.projCoverage and rec.projCoverage >= 99) and ">99"
                     or string.format("%.1f", rec.projCoverage or 0)
-                out[#out + 1] = { cells = {
-                    { t = string.format("      %d. %s", rank, rec.displayName or "?"), col = rankCol },
+                local titel = string.format("      %d. %s", rank, rec.displayName or "?")
+                if istEigene then
+                    titel = titel .. "  " .. L("fa_plan_mark")
+                end
+                out[#out + 1] = { planField = fi.fieldId, planCrop = rec.crop, cells = {
+                    { t = titel, col = rankCol },
                     { t = "" }, { t = "" },
                     { t = string.format("%s %.0f%%", L("fa_lbl_score"), (rec.totalScore or 0) * 100), col = NR.lblue },
                     { t = string.format("%+d%%", rec.pfBonus or 0), col = bC },
@@ -3355,6 +3764,11 @@ function FruchtfolgeAdvisor.saveSettings()
         setXMLString(xml, "fruchtfolgeAdvisor.disabledCrops",
             CropRotationData.serializeDisabled())
     end
+    -- Selbst gewaehlte Saatfruechte. Die gerechneten Empfehlungen stehen
+    -- bewusst NICHT im Spielstand - die kommen bei jedem Start neu. Was der
+    -- Spieler von Hand gesetzt hat, muss den Neustart dagegen ueberleben.
+    setXMLString(xml, "fruchtfolgeAdvisor.plan",
+        FruchtfolgeAdvisor.serializeTopCrops(true))
     if Bodengesundheit ~= nil and Bodengesundheit.writeToXML ~= nil then
         Bodengesundheit.writeToXML(xml, "fruchtfolgeAdvisor.bodengesundheit")
     end
@@ -3389,6 +3803,14 @@ function FruchtfolgeAdvisor.loadSettings()
             and hasXMLProperty(xml, "fruchtfolgeAdvisor.disabledCrops") then
         CropRotationData.deserializeDisabled(
             getXMLString(xml, "fruchtfolgeAdvisor.disabledCrops") or "")
+    end
+    -- Selbst gewaehlte Saatfruechte zurueckholen. applyRemoteTopCrops liest
+    -- dasselbe Format; mit erstes=false bleibt stehen, was sonst noch im
+    -- Gedaechtnis ist, und letztes=false spart das Neurechnen - der Cache
+    -- entsteht beim ersten buildCache ohnehin.
+    local plan = getXMLString(xml, "fruchtfolgeAdvisor.plan")
+    if plan ~= nil and plan ~= "" and FruchtfolgeAdvisor.applyRemoteTopCrops ~= nil then
+        FruchtfolgeAdvisor.applyRemoteTopCrops(plan, false, false)
     end
     if Bodengesundheit ~= nil and Bodengesundheit.readFromXML ~= nil then
         Bodengesundheit.readFromXML(xml, "fruchtfolgeAdvisor.bodengesundheit")
@@ -3481,6 +3903,11 @@ function FruchtfolgeAdvisor:loadMap()
     addConsoleCommand("faAufgaben", "FA Aufgabenzettel-Dump", "debugDump", TaskAnalyzer)
     addConsoleCommand("faKonto",  "FA Feldkonto (Deckungsbeitrag je Feld)", "debugDump", FieldLedger)
     addConsoleCommand("faFeld",   "FA Feld-Dump: faFeld <Feldnummer>", "fieldDebugDump", TaskAnalyzer)
+    addConsoleCommand("faNeuEmpfehlen", "FA Saatfrucht neu ermitteln: faNeuEmpfehlen [Feldnummer]", "neuEmpfehlenCmd", FruchtfolgeAdvisor)
+    addConsoleCommand("faVerworfen", "FA zeigt, welche Empfehlungen fallen gelassen wurden und warum", "verwurfDump", FruchtfolgeAdvisor)
+    if FarmOverviewPage ~= nil and FarmOverviewPage.reiterDump ~= nil then
+        addConsoleCommand("faReiter", "FA Reiterfolge im ESC-Menue", "reiterDump", FarmOverviewPage)
+    end
 
     -- Betriebsuebersicht als Seite im ESC-Menue. Erst bauen, wenn der eigene
     -- Spieler die Welt betreten hat - vorher ist das Menue nicht fertig.
@@ -3535,6 +3962,40 @@ function FruchtfolgeAdvisor:update(dt)
             end
             if FruitMemoryEvent ~= nil and FruitMemoryEvent.request ~= nil then
                 FruitMemoryEvent.request()
+            end
+            if TopCropEvent ~= nil and TopCropEvent.request ~= nil then
+                TopCropEvent.request()
+            end
+        end
+    end
+
+    -- Server: geaenderte Saatfrucht-Empfehlungen an alle Clients schicken.
+    -- Die Anlaufzeit ist Pflicht - beim Laden sind die Netzwerk-Events noch
+    -- nicht registriert ("Invalid event id"). Danach steht der Timer dauerhaft
+    -- offen und es wird nur noch bei echter Aenderung gesendet.
+    if g_server ~= nil then
+        FruchtfolgeAdvisor._topTimer = (FruchtfolgeAdvisor._topTimer or 0) + dt
+        if FruchtfolgeAdvisor._topTimer > 5000 and FruchtfolgeAdvisor._topCropsDirty then
+            FruchtfolgeAdvisor._topCropsDirty = false
+            if TopCropEvent ~= nil and TopCropEvent.broadcast ~= nil then
+                TopCropEvent.broadcast()
+            end
+        end
+    end
+
+    -- Rechentakt des Servers im Mehrspieler. Gerechnet wurde bisher nur, wenn
+    -- jemand die Seite oeffnete - auf einem dedizierten Server also nie. Die
+    -- verteilten Empfehlungen blieben damit auf dem Startzustand stehen, auch
+    -- nachdem ein Feld laengst bestellt war. Darum rechnet der Server jetzt
+    -- selbst nach, in grossen Abstaenden: Aussaat und Ernte sind langsame
+    -- Vorgaenge, und mehr als beim Oeffnen der Seite kostet ein Durchlauf
+    -- nicht. Verschickt wird daraus ohnehin nur, was sich geaendert hat.
+    if istMehrspielerServer() then
+        FruchtfolgeAdvisor._rechenTimer = (FruchtfolgeAdvisor._rechenTimer or 0) + dt
+        if FruchtfolgeAdvisor._rechenTimer >= FruchtfolgeAdvisor.RECHENTAKT_MS then
+            FruchtfolgeAdvisor._rechenTimer = 0
+            if FruchtfolgeAdvisor.buildCache ~= nil then
+                FruchtfolgeAdvisor.buildCache()
             end
         end
     end

@@ -29,80 +29,12 @@ FarmOverviewPage.versuche = 0
 FarmOverviewPage.fertig   = false
 
 local modDirectory = g_currentModDirectory
-local modName      = g_currentModName
-local modSettings  = g_currentModSettingsDirectory
-
-FarmOverviewPage.nurHofPC    = false
-FarmOverviewPage.prefGeladen = false
 
 local function L(key, fallback)
     if FruchtfolgeAdvisor ~= nil and FruchtfolgeAdvisor.L ~= nil then
         return FruchtfolgeAdvisor.L(key, fallback)
     end
     return fallback or key
-end
-
-local function prefOrdner()
-    local dir = modSettings
-    if (dir == nil or dir == "") and getUserProfileAppPath ~= nil then
-        dir = getUserProfileAppPath() .. "modSettings/" .. (modName or "FS25_FarmOverview") .. "/"
-    end
-    return dir
-end
-
-local function prefDatei()
-    local dir = prefOrdner()
-    if dir == nil then
-        return nil
-    end
-    return dir .. "anzeige.xml"
-end
-
-function FarmOverviewPage.prefLaden()
-    if FarmOverviewPage.prefGeladen then
-        return
-    end
-    FarmOverviewPage.prefGeladen = true
-    local pfad = prefDatei()
-    if pfad == nil or fileExists == nil or not fileExists(pfad) then
-        return
-    end
-    local xf = loadXMLFile("faAnzeige", pfad)
-    if xf == nil or xf == 0 then
-        return
-    end
-    FarmOverviewPage.nurHofPC = getXMLBool(xf, "farmOverview#nurHofPC") == true
-    delete(xf)
-end
-
-function FarmOverviewPage.prefSpeichern()
-    local pfad = prefDatei()
-    if pfad == nil then
-        return
-    end
-    if createFolder ~= nil then
-        createFolder(prefOrdner())
-    end
-    local xf = createXMLFile("faAnzeige", pfad, "farmOverview")
-    if xf == nil or xf == 0 then
-        return
-    end
-    setXMLBool(xf, "farmOverview#nurHofPC", FarmOverviewPage.nurHofPC == true)
-    saveXMLFile(xf)
-    delete(xf)
-end
-
-function FarmOverviewPage.hofPcDa()
-    if FinanceBridge == nil or FinanceBridge.env == nil then
-        return false
-    end
-    local env = FinanceBridge.env()
-    return env ~= nil and type(env.AOHofPC) == "table" and type(env.AOHofPC.umschalten) == "function"
-end
-
-function FarmOverviewPage.nurImHofPC()
-    FarmOverviewPage.prefLaden()
-    return FarmOverviewPage.nurHofPC == true and FarmOverviewPage.hofPcDa()
 end
 
 -- Methoden, die an der Basisklasse des alten Fensters haengen, oder
@@ -197,6 +129,11 @@ function FarmOverviewPage:onFrameOpen()
     if FruitMemoryEvent ~= nil and FruitMemoryEvent.request ~= nil then
         FruitMemoryEvent.request()
     end
+    -- Gemerkte Saatfrucht-Empfehlung: haelt die Anzeige stabil und muss
+    -- deshalb bei allen gleich sein
+    if TopCropEvent ~= nil and TopCropEvent.request ~= nil then
+        TopCropEvent.request()
+    end
     if CropSelectionEvent ~= nil and CropSelectionEvent.request ~= nil then
         CropSelectionEvent.request()
     end
@@ -236,51 +173,16 @@ local function sichtbar(element, an)
     end
 end
 
+-- Der Reiter Finanzen haengt an FS25_FarmEconomy: ohne die Mod gibt es
+-- dort nichts zu zeigen. Bis 1.2.1 liess sich hier auch alles ausser den
+-- Einstellungen ausblenden, weil die Tabellen zusaetzlich im Hof-PC jener
+-- Mod standen. Der zeigt sie nicht mehr, also waere das Ausblenden jetzt
+-- eine Sackgasse.
 function FarmOverviewPage:reiterAnpassen()
-    local nur = FarmOverviewPage.nurImHofPC()
-    local finanzen = FinanceBridge ~= nil and FinanceBridge.isAvailable()
-    for _, nr in ipairs({ 5, 1, 3, 4, 2 }) do
-        sichtbar(self["btnTab" .. nr], not nur)
-    end
-    sichtbar(self.btnTab8, finanzen and not nur)
+    sichtbar(self.btnTab8, FinanceBridge ~= nil and FinanceBridge.isAvailable())
     if self.faTabBox ~= nil and self.faTabBox.invalidateLayout ~= nil then
         self.faTabBox:invalidateLayout()
     end
-    sichtbar(self.rowNurHofPC, FarmOverviewPage.hofPcDa())
-    if nur then
-        self.tab = FruchtfolgeAdvisorDialog.SETTINGS_TAB
-    end
-end
-
-function FarmOverviewPage:setTab(t)
-    if FarmOverviewPage.nurImHofPC() then
-        t = FruchtfolgeAdvisorDialog.SETTINGS_TAB
-    end
-    FruchtfolgeAdvisorDialog.setTab(self, t)
-end
-
-function FarmOverviewPage:buildSettingsControls()
-    FruchtfolgeAdvisorDialog.buildSettingsControls(self)
-    FarmOverviewPage.prefLaden()
-    self:setupBool(self.chkNurHofPC, "nurHofPC", FarmOverviewPage.nurHofPC)
-end
-
-function FarmOverviewPage:onClickCheckbox(state, element)
-    local key = self.chkKey ~= nil and self.chkKey[element] or nil
-    if key ~= "nurHofPC" then
-        return FruchtfolgeAdvisorDialog.onClickCheckbox(self, state, element)
-    end
-    local an
-    if element ~= nil and element.getIsChecked ~= nil then
-        an = element:getIsChecked()
-    else
-        an = (state == 2 or state == true)
-    end
-    FarmOverviewPage.nurHofPC = an == true
-    FarmOverviewPage.prefSpeichern()
-    Logging.info(FarmOverviewPage.LOG .. "Uebersicht nur im Hof-PC: %s.", FarmOverviewPage.nurHofPC and "an" or "aus")
-    self:reiterAnpassen()
-    self:updateTabHighlight()
 end
 
 function FarmOverviewPage:onFrameClose()
@@ -358,6 +260,41 @@ end
 -- Einbau ins ESC-Menue
 -- ============================================================================
 
+--- Konsole: in welcher Reihenfolge die Reiter im ESC-Menue stehen und wo die
+--- Betriebsuebersicht sitzt. Gebraucht, weil sich der Platz nicht zuverlaessig
+--- aus dem Code ablesen laesst - das Menue baut seine Leiste nach dem
+--- Einhaengen noch einmal auf, und andere Mods haengen dort ebenfalls Seiten
+--- ein. Mit dieser Ausgabe sieht man den Ist-Stand statt die Absicht.
+function FarmOverviewPage.reiterDump(_)
+    local menu = g_inGameMenu
+    if menu == nil or type(menu.pageFrames) ~= "table" then
+        print("Das ESC-Menue ist noch nicht bereit - einmal oeffnen und wieder probieren.")
+        return
+    end
+    -- Das Menue legt jede Seite auch als Feld ab (pageSettings, pageStatistics
+    -- und so weiter). Darueber bekommen die Zeilen einen lesbaren Namen.
+    local namen = {}
+    for feld, wert in pairs(menu) do
+        if type(feld) == "string" and type(wert) == "table" and namen[wert] == nil then
+            namen[wert] = feld
+        end
+    end
+    print(string.format("Reiter im ESC-Menue (%d Seiten):", #menu.pageFrames))
+    for i, s in ipairs(menu.pageFrames) do
+        -- Rueckfall, falls das Menue die Seite unter keinem Feld fuehrt:
+        -- der eigene Name der Seite, sonst der ihres Wurzelelements.
+        local name = namen[s]
+        if name == nil and type(s) == "table" then
+            name = s.name
+            if name == nil and type(s.elements) == "table" and s.elements[1] ~= nil then
+                name = s.elements[1].name
+            end
+        end
+        print(string.format("  %2d. %s%s", i, tostring(name or "(ohne Namen)"),
+            (s == FarmOverviewPage.instanz) and "   <== Betriebsuebersicht" or ""))
+    end
+end
+
 -- Position des ersten Eintrags, fuer den pruefe(eintrag) true liefert, sonst nil.
 local function finde(liste, pruefe)
     for i, e in ipairs(liste or {}) do
@@ -376,6 +313,18 @@ local function verschiebeVor(liste, pruefe, ziel)
     end
     local eintrag = table.remove(liste, von)
     table.insert(liste, finde(liste, ziel), eintrag)
+end
+
+-- Eintrag (pruefe) direkt HINTER den Ziel-Eintrag (ziel) schieben. Der Platz
+-- des Ziels wird erst nach dem Herausnehmen gesucht, sonst stimmt der Index
+-- nicht mehr, wenn der Eintrag vorher weiter vorne stand.
+local function verschiebeHinter(liste, pruefe, ziel)
+    local von = finde(liste, pruefe)
+    if von == nil or finde(liste, ziel) == nil then
+        return
+    end
+    local eintrag = table.remove(liste, von)
+    table.insert(liste, finde(liste, ziel) + 1, eintrag)
 end
 
 --- Seite ins ESC-Menue einhaengen.
@@ -425,14 +374,40 @@ function FarmOverviewPage.init()
         menu:exposeControlsAsFields(name)
     end
 
-    -- Ganz nach vorne: erster Reiter im ESC-Menue (Elemente und Seiten des
-    -- Pagings, gleiche Reihenfolge wie pageFrames unten).
-    local erstes = menu.pageFrames ~= nil and menu.pageFrames[1] or nil
-    if erstes ~= nil then
+    -- Platz in der Reiterleiste: direkt hinter die Statistik. Damit steht die
+    -- Uebersicht am Ende der Spielseiten und noch vor den Einstellungen - da
+    -- sucht man einen Mod-Reiter, und der Karte steht er nicht im Weg.
+    -- Vorher stand hier "ganz nach vorn" (Position 1). Das hat im Spiel nie
+    -- gegriffen: auf dem Bildschirm sass die Seite trotzdem hinten, kurz vor
+    -- den Einstellungen (Discord, 28.11.2026). Jetzt wird der Platz an einer
+    -- bekannten Seite festgemacht statt an einer Nummer.
+    -- Die Statistik kommt aus pageTypeControllers, das TabbedMenu:registerPage
+    -- je Seitenklasse fuellt (TabbedMenu.lua:712). Fehlt sie, nehmen wir die
+    -- Einstellungen als Anker und gehen davor; fehlen beide, haengt die Seite
+    -- ans Ende.
+    local statistik = nil
+    if type(menu.pageTypeControllers) == "table" and InGameMenuStatisticsFrame ~= nil then
+        statistik = menu.pageTypeControllers[InGameMenuStatisticsFrame]
+    end
+
+    local position, ankerName = nil, "Ende der Liste"
+    if statistik ~= nil then
+        verschiebeHinter(paging.elements, function(e) return e == seite end,
+            function(e) return e == statistik end)
+        verschiebeHinter(paging.pages, function(e) return e.element == seite end,
+            function(e) return e.element == statistik end)
+        local i = finde(menu.pageFrames, function(e) return e == statistik end)
+        if i ~= nil then
+            position = i + 1
+        end
+        ankerName = "hinter der Statistik"
+    elseif menu.pageSettings ~= nil then
         verschiebeVor(paging.elements, function(e) return e == seite end,
-            function(e) return e == erstes end)
+            function(e) return e == menu.pageSettings end)
         verschiebeVor(paging.pages, function(e) return e.element == seite end,
-            function(e) return e.element == erstes end)
+            function(e) return e.element == menu.pageSettings end)
+        position = finde(menu.pageFrames, function(e) return e == menu.pageSettings end)
+        ankerName = "vor den Einstellungen (Statistik nicht gefunden)"
     end
     -- Seitentitel: addElement findet keinen "ui_"-Text fuer uns und setzt "".
     local nr = finde(paging.pages, function(e) return e.element == seite end)
@@ -442,7 +417,7 @@ function FarmOverviewPage.init()
     paging:updateAbsolutePosition()
     paging:updatePageMapping()
 
-    local position = 1
+    -- position stammt aus der Platzwahl weiter oben; nil heisst "ans Ende".
     menu:registerPage(seite, position, nil)
     menu:addPageTab(seite, Utils.getFilename("images/menuIcon.dds", modDirectory),
         GuiUtils.getUVs({ 0, 0, 1024, 1024 }))
@@ -451,8 +426,8 @@ function FarmOverviewPage.init()
     FarmOverviewPage.instanz = seite
     Logging.info(FarmOverviewPage.LOG .. "Bereich Finanzen: FS25_FarmEconomy %s.",
         (FinanceBridge ~= nil and FinanceBridge.isAvailable()) and "gefunden" or "nicht gefunden - Bereich ausgeblendet")
-    Logging.info(FarmOverviewPage.LOG .. "Betriebsuebersicht als Seite im ESC-Menue eingefuegt (Position %s).",
-        tostring(position or "Ende"))
+    Logging.info(FarmOverviewPage.LOG .. "Betriebsuebersicht als Seite im ESC-Menue eingefuegt (Position %s, %s). Ganze Reihenfolge: Konsolenbefehl faReiter.",
+        tostring(position or "Ende"), ankerName)
 end
 
 --- Aus FruchtfolgeAdvisor:update: nachfassen, falls das Menue beim ersten

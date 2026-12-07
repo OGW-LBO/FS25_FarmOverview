@@ -892,6 +892,15 @@ local function tierAufgaben(cache, farmId)
                 end
             end
 
+            -- Steht am Platz die Hoechstzahl Paletten, erzeugt der Stall
+            -- nichts mehr - unabhaengig davon, wie voll der Ausgang ist. Das
+            -- Kennzeichen kommt ueber den Stream, also auch beim Mitspieler an.
+            local pal = p.spec_husbandryPallets
+            if type(pal) == "table" and pal.palletLimitReached == true then
+                add("palletfull", objKey, TaskAnalyzer.PRIO_URGENT, "animal",
+                    F("fa_t_palletfull", "Pallet spot full: %s", name), "", "")
+            end
+
             for idx, info in ipairs(p:getConditionInfos() or {}) do
                 -- Die Produktivitaets-Zeile (valueText) steht oben schon aus dem Cache.
                 if type(info) == "table" and info.valueText == nil and info.disabled ~= true
@@ -1332,6 +1341,44 @@ local function siloAufgaben(farmId)
     end
 end
 
+-- Honig: Bienenstoecke haben keinen Fuellstand, den man ablesen koennte -
+-- der Honig entsteht als Palette am Palettenplatz des Hofes. Es gibt genau
+-- ein Kennzeichen, und das zaehlt fuer alle Stoecke zusammen: ist der Platz
+-- voll, erzeugt kein Stock mehr etwas. Darum eine Meldung, nicht eine je
+-- Stock. Gemeldet wird nur, wenn ueberhaupt ein Stock steht; sonst waere es
+-- eine Warnung ueber etwas, das der Hof nicht betreibt.
+local function honigAufgaben(farmId)
+    local bs = g_currentMission ~= nil and g_currentMission.beehiveSystem or nil
+    if bs == nil or bs.getFarmBeehivePalletSpawner == nil then
+        return
+    end
+    local ps = g_currentMission.placeableSystem
+    if ps == nil or type(ps.placeables) ~= "table" then
+        return
+    end
+    local stoecke = 0
+    for _, p in pairs(ps.placeables) do
+        if p ~= nil and p.spec_beehive ~= nil and besitzerVon(p) == farmId then
+            stoecke = stoecke + 1
+        end
+    end
+    if stoecke == 0 then
+        return
+    end
+    local spawner = bs:getFarmBeehivePalletSpawner(farmId)
+    if spawner == nil then
+        -- Stoecke ohne Palettenplatz: der Honig faellt nirgendwo an.
+        add("honeyspot", "beehive", TaskAnalyzer.PRIO_SOON, "production",
+            F("fa_t_nohoneyspot", "Beehives without a pallet spot"), "", "")
+        return
+    end
+    local spec = spawner.spec_beehivePalletSpawner
+    if type(spec) == "table" and spec.palletLimitReached == true then
+        add("palletfull", "beehive", TaskAnalyzer.PRIO_URGENT, "production",
+            F("fa_t_honeyfull", "Honey: pallet spot full"), "", "")
+    end
+end
+
 -- Produktionsausgang voll (ohne Direktverkauf/Auslieferung)
 local function ausgangAufgaben(farmId)
     local pcm = g_currentMission ~= nil and g_currentMission.productionChainManager or nil
@@ -1469,6 +1516,7 @@ function TaskAnalyzer.build()
     anbauAufgaben(cache)
     siloAufgaben(aktFarm)
     ausgangAufgaben(aktFarm)
+    honigAufgaben(aktFarm)
     maschinenAufgaben(aktFarm)
 
     table.sort(sammlung, function(a, b)
@@ -1810,10 +1858,10 @@ function TaskAnalyzer.fieldDebugDump(_, nrText)
     print(string.format("  Feld %s, %.2f ha, aktuelle Frucht %s",
         tostring(fi.fieldId), (fi.area or 0) / 10000, tostring(fi.currentFruit)))
 
-    -- Empfehlung mit Hysterese: zeigt, welche Frucht gemerkt ist und wie weit
-    -- der naechste Kandidat entfernt liegt. Springt die Anzeige trotzdem, steht
-    -- hier, ob der Abstand ueber der Schwelle lag oder das Gedaechtnis vergessen
-    -- wurde (currentFruit/prevFruit geaendert).
+    -- Empfehlung: zeigt, welche Frucht gemerkt ist. Die gilt verbindlich, der
+    -- Punkteabstand ist nur zur Einordnung da. Wechselt die Anzeige trotzdem,
+    -- wurde das Gedaechtnis vergessen - dann stimmen hier currentFruit oder
+    -- prevFruit nicht mehr mit dem gemerkten Stand ueberein.
     local recs = treffer.recommendations or {}
     local merk = (FruchtfolgeAdvisor ~= nil and FruchtfolgeAdvisor.lastTop or {})[fi.fieldId]
     local rang = {}
@@ -1823,11 +1871,8 @@ function TaskAnalyzer.fieldDebugDump(_, nrText)
     end
     print("  Empfehlung: " .. table.concat(rang, "  "))
     if recs[1] ~= nil and recs[2] ~= nil then
-        local abstand = (recs[1].totalScore or 0) - (recs[2].totalScore or 0)
-        print(string.format("    Abstand 1./2. = %.3f, Hysterese-Schwelle %.3f%s",
-            abstand, FruchtfolgeAdvisor.HYSTERESE_SCORE or 0,
-            (abstand < (FruchtfolgeAdvisor.HYSTERESE_SCORE or 0))
-                and "  -> dicht beieinander, Gedaechtnis entscheidet" or ""))
+        print(string.format("    Abstand 1./2. = %.3f (ohne Belang - gemerkt wird gehalten)",
+            (recs[1].totalScore or 0) - (recs[2].totalScore or 0)))
     end
     print(string.format("    gemerkt: %s (bei currentFruit=%s prevFruit=%s), jetzt am Feld: currentFruit=%s prevFruit=%s",
         merk ~= nil and tostring(merk.crop) or "-",
@@ -1835,8 +1880,9 @@ function TaskAnalyzer.fieldDebugDump(_, nrText)
         merk ~= nil and tostring(merk.prevFruit) or "-",
         tostring(fi.currentFruit), tostring(fi.prevFruit)))
     if merk ~= nil and merk.gehaltenStatt ~= nil then
-        print("    Hysterese hat im letzten Durchlauf gegriffen: " .. tostring(merk.crop)
-            .. " gehalten statt " .. tostring(merk.gehaltenStatt))
+        print("    gemerkte Frucht vorgezogen: " .. tostring(merk.crop)
+            .. " statt " .. tostring(merk.gehaltenStatt)
+            .. " (neu ermitteln: faNeuEmpfehlen " .. tostring(fi.fieldId) .. ")")
     end
 
     local proben = feldProben(fi.field) or {}

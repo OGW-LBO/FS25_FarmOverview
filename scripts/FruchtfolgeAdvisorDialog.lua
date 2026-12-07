@@ -177,6 +177,24 @@ function FruchtfolgeAdvisorDialog:refreshShortageLine(tab)
 end
 
 -- Bereich setzen + Inhalt umschalten (Liste <-> Einstellungen)
+--- Beide Scrollbalken an ihren Inhalt haengen.
+---
+--- Das dataElementId in der XML reicht nicht: der Slider sucht sein Ziel,
+--- waehrend die Oberflaeche noch aufgebaut wird, und findet es dort noch
+--- nicht. Er steht dann zwar da, laesst sich aber nicht ziehen, weil er gar
+--- nicht weiss, worin er blaettern soll. Deshalb hier von Hand, und zwar bei
+--- jedem Bereichswechsel - nach dem Neuladen hat die Liste eine andere Laenge.
+function FruchtfolgeAdvisorDialog:sliderBinden()
+    if self.faListSlider ~= nil and self.faListSlider.setDataElement ~= nil
+            and self.faList ~= nil then
+        self.faListSlider:setDataElement(self.faList)
+    end
+    if self.faSetSlider ~= nil and self.faSetSlider.setDataElement ~= nil
+            and self.faSettingsLayout ~= nil then
+        self.faSetSlider:setDataElement(self.faSettingsLayout)
+    end
+end
+
 function FruchtfolgeAdvisorDialog:setTab(t)
     local nKeys = #FruchtfolgeAdvisorDialog.SECTION_KEYS
     if t < 1 then t = nKeys end
@@ -201,6 +219,8 @@ function FruchtfolgeAdvisorDialog:setTab(t)
     setVis(self.faListSlider, not isSettings)
     setVis(self.faListSliderBox, not isSettings)
     setVis(self.faSettingsLayout, isSettings)
+    setVis(self.faSetSliderBox, isSettings)
+    setVis(self.faSetSlider, isSettings)
 
     -- Infozeile: Bedarf im Felder-Bereich, Bedienhinweis im Fruechte-Bereich
     self:refreshShortageLine(t)
@@ -212,6 +232,8 @@ function FruchtfolgeAdvisorDialog:setTab(t)
             self.faList:reloadData()
         end
     end
+    -- erst jetzt, wenn der Inhalt steht und seine Laenge feststeht
+    self:sliderBinden()
 
     -- Titel aktualisieren
     if self.dialogTitleElement ~= nil and self.dialogTitleElement.setText ~= nil then
@@ -343,6 +365,34 @@ function FruchtfolgeAdvisorDialog:buildSettingsControls()
 
     self:buildCropControls()
     self:applyRowColors(self.faSettingsLayout)
+    self:sperreFuerNichtAdmin()
+end
+
+-- Einstellungen und Fruchtauswahl gelten fuer den ganzen Server (der Server
+-- legt sie in den Spielstand und verteilt sie an alle). Wer nicht Admin ist,
+-- sieht sie weiterhin, kann sie aber nicht verstellen.
+function FruchtfolgeAdvisorDialog:sperreFuerNichtAdmin()
+    local darf = self:darfAendern()
+    local function sperre(el)
+        if el ~= nil and el.setDisabled ~= nil then el:setDisabled(not darf) end
+    end
+    sperre(self.chkEnabled)   sperre(self.chkAffectYield)
+    sperre(self.chkTaskRoll)  sperre(self.chkTaskWeeds)  sperre(self.chkTaskFert)
+    sperre(self.chkTaskLime)  sperre(self.chkTaskPlow)
+    sperre(self.optPreset)    sperre(self.optStartHealth)
+    sperre(self.optYieldMin)  sperre(self.optYieldMax)   sperre(self.optHealthScale)
+    for i = 1, FruchtfolgeAdvisorDialog.MAX_CROP_ROWS do
+        sperre(self["cropOpt" .. i])
+    end
+    if self.faAdminHinweis ~= nil and self.faAdminHinweis.setVisible ~= nil then
+        self.faAdminHinweis:setVisible(not darf)
+    end
+end
+
+--- Darf an diesem Rechner ueberhaupt etwas verstellt werden?
+function FruchtfolgeAdvisorDialog:darfAendern()
+    if FruchtfolgeAdvisor == nil or FruchtfolgeAdvisor.istAdmin == nil then return true end
+    return FruchtfolgeAdvisor.istAdmin()
 end
 
 FruchtfolgeAdvisorDialog.MAX_CROP_ROWS = 64
@@ -395,6 +445,10 @@ end
 -- ein Client meldet den Wunsch an den Server - wie bisher im Reiter Fruechte).
 function FruchtfolgeAdvisorDialog:setCropFromSwitch(crop, an)
     if CropRotationData == nil or CropRotationData.setCropEnabled == nil then return end
+    if not self:darfAendern() then
+        self:buildCropControls()
+        return
+    end
     if CropRotationData.isCropEnabled(crop) == an then return end
     CropRotationData.setCropEnabled(crop, an)
     Logging.info("[FarmOverview] Frucht %s (%s) %s.", tostring(crop),
@@ -450,6 +504,12 @@ end
 function FruchtfolgeAdvisorDialog:onClickCheckbox(state, checkboxElement)
     local key = self.chkKey and self.chkKey[checkboxElement]
     if key == nil then return end
+    -- Sicherheitsnetz: die Schalter sind fuer Nicht-Admins gesperrt. Kommt
+    -- trotzdem ein Klick an, wird der gueltige Stand wieder gesetzt.
+    if not self:darfAendern() then
+        self:buildSettingsControls()
+        return
+    end
     -- AN/AUS direkt beim Schalter abfragen: BinaryOptionElement:getIsChecked()
     -- = rechter Zustand = "AN" (BinaryOptionElement.lua:147). Vorher wurde der
     -- Zustand mit CheckedOptionElement.STATE_CHECKED verglichen - einer
@@ -475,6 +535,10 @@ end
 function FruchtfolgeAdvisorDialog:onClickMultiOption(state, optionElement)
     local info = self.optInfo and self.optInfo[optionElement]
     if info == nil or Bodengesundheit == nil then return end
+    if not self:darfAendern() then
+        self:buildSettingsControls()
+        return
+    end
     local v = info.values[state]
     if v == nil then return end
     Bodengesundheit.setCfgValue(info.key, v)
@@ -493,6 +557,7 @@ end
 -- Savegame-XML und gilt damit fuer den ganzen Hof.
 function FruchtfolgeAdvisorDialog:toggleCrop(crop)
     if crop == nil or CropRotationData == nil then return end
+    if not self:darfAendern() then return end
     local neu = not CropRotationData.isCropEnabled(crop)
     CropRotationData.setCropEnabled(crop, neu)
 
@@ -583,6 +648,17 @@ function FruchtfolgeAdvisorDialog:onListClick(list, section, index)
     local idx = (list ~= nil and list.selectedIndex) or nil
     if type(idx) ~= "number" then return end
     local row = (self.rows or {})[idx]
+    -- Klick in der aufgeklappten Rangliste: diese Frucht wird der Plan fuer
+    -- das Feld. Die Zeile mit planCrop == "" hebt ihn wieder auf. Das Feld
+    -- bleibt aufgeklappt, damit man das Ergebnis gleich sieht.
+    if row ~= nil and row.planField ~= nil then
+        if FruchtfolgeAdvisor.planAendern ~= nil then
+            FruchtfolgeAdvisor.planAendern(row.planField,
+                (row.planCrop ~= nil and row.planCrop ~= "") and row.planCrop or nil)
+        end
+        self:setExpanded(self.expandedField)
+        return
+    end
     if row ~= nil and row.fieldIndex ~= nil and row.fieldIndex == self.expandedField then
         self:setExpanded(nil)
     end

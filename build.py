@@ -19,6 +19,8 @@ files = [
     "scripts/BodengesundheitCfgEvent.lua",
     "scripts/CropSelectionEvent.lua",
     "scripts/FruitMemoryEvent.lua",
+    "scripts/TopCropEvent.lua",
+    "scripts/PlanCropEvent.lua",
     "scripts/Bodengesundheit.lua",
     "scripts/StorageAnalyzer.lua",
     "scripts/AnimalSalePlan.lua",
