@@ -1,292 +1,263 @@
--- FieldLedger.lua
--- Deckungsbeitrag je Feld: was ein Feld eingebracht und was es gekostet hat.
---
--- Warum in Mengen und nicht in Buchungen:
--- Das Spiel bucht Geld dort, wo es den Besitzer wechselt - Diesel an der
--- Tankstelle, Saatgut im Shop, den Erloes am Verkaufspunkt. Keine dieser
--- Buchungen weiss, auf welchem Feld sie entstanden ist, und beim Verkauf ist
--- die Herkunft ohnehin verloren: Weizen von zwei Feldern liegt im selben Silo,
--- Chargen fuehrt das Spiel nicht.
---
--- Erfasst wird deshalb beim Arbeiten, in Litern und Hektar, und bewertet wird
--- erst beim Anzeigen. Gezaehlt wird dort, wo die Flaeche bekannt ist:
---   Ernte  - Combine.addCutterArea (Liter + Position)
---   Saat   - SowingMachine.processSowingMachineArea (Flaeche + Frucht)
---   Spritze- Sprayer.processSprayerArea (Liter aus workAreaParameters.usage)
--- Alle drei haengen an den Hooks in Bodengesundheit.installHooks, die vor
--- TypeManager:validateTypes gesetzt werden - spaeter waeren sie wirkungslos.
---
--- Nur der Server zaehlt. Gespeichert wird im Spielstand, je Erntejahr.
+-- Harvest, seeds and sprayed products of each field and year, shown by the command faKonto.
+-- Amounts are stored in liters and valued with the current base prices.
 
 FieldLedger = {}
 
-FieldLedger.konten = {}      -- [jahr][feldId] = Konto
-FieldLedger.MAX_JAHRE = 10   -- aeltere Jahre fallen beim Speichern weg
+FieldLedger.MAX_YEARS = 10
 
-local function jetztJahr()
-    local env = g_currentMission and g_currentMission.environment
-    if env == nil then return 1 end
-    local tage = tonumber(env.currentMonotonicDay) or 1
-    local proPeriode = tonumber(env.daysPerPeriod) or 1
-    if proPeriode < 1 then proPeriode = 1 end
-    return math.floor((tage - 1) / (proPeriode * 12)) + 1
+--- Accounts by year and farmland id.
+FieldLedger.accounts = {}
+
+--- Difference between the numbering of the ledger and the year of the game.
+FieldLedger.yearOffset = nil
+
+--- Up to version 1.3.1 the year was calculated from the number of days, which jumps as soon as the
+--- days per month are changed. Old years keep their number, new ones follow the year of the game.
+local function getInitialYearOffset()
+    local environment = g_currentMission.environment
+    local daysPerYear = math.max(environment.daysPerPeriod or 1, 1) * 12
+    local year = math.floor(((environment.currentMonotonicDay or 1) - 1) / daysPerYear) + 1
+    for savedYear in pairs(FieldLedger.accounts) do
+        year = math.max(year, savedYear)
+    end
+    return year - environment.currentYear
 end
 
-FieldLedger.jahr = jetztJahr
-
---- Konto eines Feldes im laufenden Jahr, wird bei Bedarf angelegt.
-function FieldLedger.konto(feldId, jahr)
-    if feldId == nil then return nil end
-    jahr = jahr or jetztJahr()
-    local j = FieldLedger.konten[jahr]
-    if j == nil then
-        j = {}
-        FieldLedger.konten[jahr] = j
+function FieldLedger.getCurrentYear()
+    if FieldLedger.yearOffset == nil then
+        FieldLedger.yearOffset = getInitialYearOffset()
     end
-    local k = j[feldId]
-    if k == nil then
-        k = { ernte = {}, saat = {}, spray = {}, haGeerntet = 0, haGesaet = 0 }
-        j[feldId] = k
-    end
-    return k
+    return g_currentMission.environment.currentYear + FieldLedger.yearOffset
 end
 
-local function fruchtName(index)
-    if g_fruitTypeManager == nil or type(index) ~= "number" then return nil end
-    local desc = g_fruitTypeManager:getFruitTypeByIndex(index)
-    if desc ~= nil and type(desc.name) == "string" then
-        return string.upper(desc.name)
+function FieldLedger.getAccount(farmlandId, year)
+    local accounts = FieldLedger.accounts[year]
+    if accounts == nil then
+        accounts = {}
+        FieldLedger.accounts[year] = accounts
     end
-    return nil
+
+    local account = accounts[farmlandId]
+    if account == nil then
+        account = { harvest = {}, seeds = {}, spray = {}, harvestedHa = 0, sownHa = 0 }
+        accounts[farmlandId] = account
+    end
+    return account
 end
 
-local function fuellName(index)
-    if g_fillTypeManager == nil or type(index) ~= "number" then return nil end
-    local desc = g_fillTypeManager:getFillTypeByIndex(index)
-    if desc ~= nil and type(desc.name) == "string" then
-        return string.upper(desc.name)
-    end
-    return nil
+local function getFillTypeName(fillTypeIndex)
+    local fillType = fillTypeIndex ~= nil and g_fillTypeManager:getFillTypeByIndex(fillTypeIndex) or nil
+    return fillType ~= nil and string.upper(fillType.name) or nil
 end
 
-local function zuHektar(flaeche)
-    if type(flaeche) ~= "number" or flaeche <= 0 then return 0 end
-    if MathUtil ~= nil and MathUtil.areaToHa ~= nil and g_currentMission ~= nil
-            and g_currentMission.getFruitPixelsToSqm ~= nil then
-        return MathUtil.areaToHa(flaeche, g_currentMission:getFruitPixelsToSqm())
-    end
-    return flaeche / 10000
+local function getFruitTypeName(fruitTypeIndex)
+    local fruitType = g_fruitTypeManager:getFruitTypeByIndex(fruitTypeIndex)
+    return fruitType ~= nil and string.upper(fruitType.name) or nil
 end
 
--- Buchen -------------------------------------------------------------------
-
-function FieldLedger.bucheErnte(feldId, fruitIndex, liter, flaeche)
-    if g_server == nil or feldId == nil then return end
-    local name = fruchtName(fruitIndex)
-    if name == nil or type(liter) ~= "number" or liter <= 0 then return end
-    local k = FieldLedger.konto(feldId)
-    k.ernte[name] = (k.ernte[name] or 0) + liter
-    k.haGeerntet = k.haGeerntet + zuHektar(flaeche)
+local function getHectares(area)
+    return MathUtil.areaToHa(area, g_currentMission:getFruitPixelsToSqm())
 end
 
---- Saatgut: die Menge steht nicht im Arbeitsschritt, sie rechnet sich aus der
---- Flaeche (seedUsagePerSqm je Frucht, mal Maschinenfaktor). Siehe
---- SowingMachine.lua:1062 - dieselbe Formel, mit der das Spiel abbucht.
-function FieldLedger.bucheSaat(feldId, fruitIndex, flaeche, skala, saatFillType)
-    if g_server == nil or feldId == nil then return end
-    local name = fruchtName(fruitIndex)
-    if name == nil then return end
-    local ha = zuHektar(flaeche)
-    if ha <= 0 then return end
-
-    local desc = g_fruitTypeManager:getFruitTypeByIndex(fruitIndex)
-    local proSqm = desc ~= nil and tonumber(desc.seedUsagePerSqm) or nil
-    if proSqm == nil or proSqm <= 0 then return end
-
-    local liter = proSqm * ha * 10000 * (tonumber(skala) or 1)
-    -- Gebucht wird unter dem SAATGUT-Fuelltyp, nicht unter der Frucht: Saatgut
-    -- hat einen eigenen Preis (die Saemaschine fuehrt ihn als seedFillType).
-    -- Unter dem Fruchtnamen abgelegt waere der Posten mit dem Druschpreis
-    -- bewertet worden - bei Weizen weniger als ein Drittel des Saatgutpreises.
-    local key = fuellName(saatFillType) or name
-    local k = FieldLedger.konto(feldId)
-    k.saat[key] = (k.saat[key] or 0) + liter
-    k.haGesaet = k.haGesaet + ha
+--- Work on land without an owner is contract work and does not belong to any farm.
+local function getIsOwned(farmlandId)
+    local farmId = g_farmlandManager:getFarmlandOwner(farmlandId)
+    return farmId ~= nil and farmId ~= FarmManager.SPECTATOR_FARM_ID
 end
 
---- Duenger, Kalk, Spritzmittel, Guelle - was die Spritze ausbringt.
-function FieldLedger.bucheSpray(feldId, fillTypeIndex, liter)
-    if g_server == nil or feldId == nil then return end
-    local name = fuellName(fillTypeIndex)
-    if name == nil or type(liter) ~= "number" or liter <= 0 then return end
-    local k = FieldLedger.konto(feldId)
-    k.spray[name] = (k.spray[name] or 0) + liter
+local function addLiters(list, name, liters)
+    list[name] = (list[name] or 0) + liters
 end
 
--- Bewerten -----------------------------------------------------------------
-
---- Preis je Liter. Fuer Betriebsmittel der Einkaufspreis des Fuelltyps, fuer
---- Erntegut dessen Grundpreis. Beides schwankt im Spiel; hier zaehlt die
---- Groessenordnung, nicht der Tagespreis am Verkaufspunkt.
-local function preisJeLiter(name)
-    if g_fillTypeManager == nil or name == nil then return 0 end
-    local desc = nil
-    if g_fillTypeManager.getFillTypeByName ~= nil then
-        desc = g_fillTypeManager:getFillTypeByName(string.lower(name))
-    end
-    if desc == nil and g_fillTypeManager.getFillTypeIndexByName ~= nil then
-        local idx = g_fillTypeManager:getFillTypeIndexByName(string.lower(name))
-        if idx ~= nil then desc = g_fillTypeManager:getFillTypeByIndex(idx) end
-    end
-    if desc == nil then return 0 end
-    return tonumber(desc.pricePerLiter) or 0
-end
-
-FieldLedger.preisJeLiter = preisJeLiter
-
---- Rechnung eines Feldes: Erloes, Kosten, Deckungsbeitrag - gesamt und je ha.
---- Rueckgabe nil, wenn fuer das Jahr nichts gebucht wurde.
-function FieldLedger.rechnung(feldId, jahr)
-    jahr = jahr or jetztJahr()
-    local j = FieldLedger.konten[jahr]
-    local k = j ~= nil and j[feldId] or nil
-    if k == nil then return nil end
-
-    local r = { jahr = jahr, feldId = feldId, erloes = 0, saatKosten = 0,
-                sprayKosten = 0, haGeerntet = k.haGeerntet, haGesaet = k.haGesaet,
-                fruechte = {} }
-
-    for name, liter in pairs(k.ernte) do
-        local wert = liter * preisJeLiter(name)
-        r.erloes = r.erloes + wert
-        r.fruechte[#r.fruechte + 1] = { name = name, liter = liter, wert = wert }
-    end
-    for name, liter in pairs(k.saat) do
-        r.saatKosten = r.saatKosten + liter * preisJeLiter(name)
-    end
-    for name, liter in pairs(k.spray) do
-        r.sprayKosten = r.sprayKosten + liter * preisJeLiter(name)
-    end
-
-    r.kosten = r.saatKosten + r.sprayKosten
-    r.db     = r.erloes - r.kosten
-    local ha = math.max(r.haGeerntet, r.haGesaet)
-    if ha > 0.01 then
-        r.dbJeHa = r.db / ha
-        r.ha     = ha
-    end
-    return r
-end
-
---- Alle Felder eines Jahres, nach Deckungsbeitrag je Hektar sortiert.
-function FieldLedger.alleRechnungen(jahr)
-    jahr = jahr or jetztJahr()
-    local out = {}
-    for feldId in pairs(FieldLedger.konten[jahr] or {}) do
-        local r = FieldLedger.rechnung(feldId, jahr)
-        if r ~= nil then out[#out + 1] = r end
-    end
-    table.sort(out, function(a, b)
-        return (a.dbJeHa or a.db or 0) > (b.dbJeHa or b.db or 0)
-    end)
-    return out
-end
-
--- Spielstand ---------------------------------------------------------------
-
-local function mengenSchreiben(xml, basis, tabelle)
-    local i = 0
-    for name, liter in pairs(tabelle) do
-        if liter > 0 then
-            local key = string.format("%s.posten(%d)", basis, i)
-            setXMLString(xml, key .. "#name", name)
-            setXMLFloat(xml, key .. "#liter", liter)
-            i = i + 1
-        end
-    end
-end
-
-local function mengenLesen(xml, basis)
-    local out, i = {}, 0
-    while true do
-        local key = string.format("%s.posten(%d)", basis, i)
-        local name = getXMLString(xml, key .. "#name")
-        if name == nil then break end
-        out[name] = (getXMLFloat(xml, key .. "#liter") or 0)
-        i = i + 1
-    end
-    return out
-end
-
-function FieldLedger.writeToXML(xml, basis)
-    -- Nur die juengsten Jahre: aelteres interessiert niemanden und blaeht
-    -- den Spielstand auf.
-    local jahre = {}
-    for jahr in pairs(FieldLedger.konten) do jahre[#jahre + 1] = jahr end
-    table.sort(jahre, function(a, b) return a > b end)
-
-    local n = 0
-    for i, jahr in ipairs(jahre) do
-        if i > FieldLedger.MAX_JAHRE then break end
-        local f = 0
-        for feldId, k in pairs(FieldLedger.konten[jahr]) do
-            local key = string.format("%s.jahr(%d).feld(%d)", basis, n, f)
-            setXMLInt(xml, key .. "#id", feldId)
-            setXMLFloat(xml, key .. "#haGeerntet", k.haGeerntet or 0)
-            setXMLFloat(xml, key .. "#haGesaet", k.haGesaet or 0)
-            mengenSchreiben(xml, key .. ".ernte", k.ernte)
-            mengenSchreiben(xml, key .. ".saat", k.saat)
-            mengenSchreiben(xml, key .. ".spray", k.spray)
-            f = f + 1
-        end
-        setXMLInt(xml, string.format("%s.jahr(%d)#nr", basis, n), jahr)
-        n = n + 1
-    end
-end
-
-function FieldLedger.readFromXML(xml, basis)
-    FieldLedger.konten = {}
-    local n = 0
-    while true do
-        local jahrKey = string.format("%s.jahr(%d)", basis, n)
-        local jahr = getXMLInt(xml, jahrKey .. "#nr")
-        if jahr == nil then break end
-        local f = 0
-        while true do
-            local key = string.format("%s.feld(%d)", jahrKey, f)
-            local id = getXMLInt(xml, key .. "#id")
-            if id == nil then break end
-            local k = FieldLedger.konto(id, jahr)
-            k.haGeerntet = getXMLFloat(xml, key .. "#haGeerntet") or 0
-            k.haGesaet   = getXMLFloat(xml, key .. "#haGesaet") or 0
-            k.ernte = mengenLesen(xml, key .. ".ernte")
-            k.saat  = mengenLesen(xml, key .. ".saat")
-            k.spray = mengenLesen(xml, key .. ".spray")
-            f = f + 1
-        end
-        n = n + 1
-    end
-end
-
--- Diagnose -----------------------------------------------------------------
-
-function FieldLedger.debugDump(_, jahrArg)
-    local jahr = tonumber(jahrArg) or jetztJahr()
-    print("=== FA-KONTO-DUMP, Jahr " .. tostring(jahr) .. " ===")
-    local liste = FieldLedger.alleRechnungen(jahr)
-    if #liste == 0 then
-        print("  Noch nichts gebucht. Gezaehlt wird beim Saeen, Duengen und Ernten.")
+function FieldLedger.addHarvest(farmlandId, fruitTypeIndex, fillTypeIndex, liters, area)
+    local name = getFillTypeName(fillTypeIndex) or getFruitTypeName(fruitTypeIndex)
+    if name == nil or not getIsOwned(farmlandId) then
         return
     end
-    print(string.format("  %-6s %7s %11s %11s %11s %11s",
-        "Feld", "ha", "Erloes", "Saatgut", "Spritze", "DB/ha"))
-    for _, r in ipairs(liste) do
-        print(string.format("  %-6s %7.1f %11.0f %11.0f %11.0f %11.0f",
-            tostring(r.feldId), r.ha or 0, r.erloes, r.saatKosten, r.sprayKosten,
-            r.dbJeHa or 0))
-        for _, f in ipairs(r.fruechte) do
-            print(string.format("        %-16s %10.0f l = %9.0f",
-                f.name, f.liter, f.wert))
+
+    local account = FieldLedger.getAccount(farmlandId, FieldLedger.getCurrentYear())
+    account.harvestedHa = account.harvestedHa + getHectares(area)
+    if liters ~= nil and liters > 0 then
+        addLiters(account.harvest, name, liters)
+    end
+end
+
+function FieldLedger.addSeeds(farmlandId, fruitTypeIndex, area, usageScale, fillTypeIndex)
+    local fruitType = g_fruitTypeManager:getFruitTypeByIndex(fruitTypeIndex)
+    if fruitType == nil or (fruitType.seedUsagePerSqm or 0) <= 0 or not getIsOwned(farmlandId) then
+        return
+    end
+
+    local hectares = getHectares(area)
+    local account = FieldLedger.getAccount(farmlandId, FieldLedger.getCurrentYear())
+    local name = getFillTypeName(fillTypeIndex) or string.upper(fruitType.name)
+    addLiters(account.seeds, name, fruitType.seedUsagePerSqm * hectares * 10000 * usageScale)
+    account.sownHa = account.sownHa + hectares
+end
+
+function FieldLedger.addSpray(farmlandId, fillTypeIndex, liters)
+    local name = getFillTypeName(fillTypeIndex)
+    if name ~= nil and getIsOwned(farmlandId) then
+        addLiters(FieldLedger.getAccount(farmlandId, FieldLedger.getCurrentYear()).spray, name, liters)
+    end
+end
+
+local function getPricePerLiter(name)
+    local fillType = g_fillTypeManager:getFillTypeByName(name)
+    return fillType ~= nil and fillType.pricePerLiter or 0
+end
+
+local function getValue(list)
+    local value = 0
+    for name, liters in pairs(list) do
+        value = value + liters * getPricePerLiter(name)
+    end
+    return value
+end
+
+--- Returns revenue, costs and margin per hectare of one field, or nil without entries.
+function FieldLedger.getResult(farmlandId, year)
+    local account = FieldLedger.accounts[year] ~= nil and FieldLedger.accounts[year][farmlandId] or nil
+    if account == nil then
+        return nil
+    end
+
+    local result = {
+        farmlandId = farmlandId,
+        hectares = math.max(account.harvestedHa, account.sownHa),
+        revenue = getValue(account.harvest),
+        seedCosts = getValue(account.seeds),
+        sprayCosts = getValue(account.spray),
+        harvest = account.harvest,
+    }
+    result.margin = result.revenue - result.seedCosts - result.sprayCosts
+    result.marginPerHa = result.hectares > 0.01 and result.margin / result.hectares or result.margin
+    return result
+end
+
+local function writeLiters(xml, base, list)
+    local names = {}
+    for name, liters in pairs(list) do
+        if liters > 0 then
+            table.insert(names, name)
         end
     end
+    table.sort(names)
+
+    for i, name in ipairs(names) do
+        local path = string.format("%s.posten(%d)", base, i - 1)
+        setXMLString(xml, path .. "#name", name)
+        setXMLFloat(xml, path .. "#liter", list[name])
+    end
+end
+
+local function readLiters(xml, base)
+    local list, index = {}, 0
+    while true do
+        local path = string.format("%s.posten(%d)", base, index)
+        local name = getXMLString(xml, path .. "#name")
+        if name == nil then
+            return list
+        end
+        list[name] = getXMLFloat(xml, path .. "#liter") or 0
+        index = index + 1
+    end
+end
+
+local function getSortedKeys(list, isDescending)
+    local keys = {}
+    for key in pairs(list) do
+        table.insert(keys, key)
+    end
+    table.sort(keys, function(a, b)
+        if isDescending then
+            return a > b
+        end
+        return a < b
+    end)
+    return keys
+end
+
+function FieldLedger.writeToXML(xml, base)
+    FieldLedger.getCurrentYear()
+    setXMLInt(xml, base .. "#yearOffset", FieldLedger.yearOffset)
+
+    for i, year in ipairs(getSortedKeys(FieldLedger.accounts, true)) do
+        if i > FieldLedger.MAX_YEARS then
+            break
+        end
+
+        local yearPath = string.format("%s.jahr(%d)", base, i - 1)
+        setXMLInt(xml, yearPath .. "#nr", year)
+        for j, farmlandId in ipairs(getSortedKeys(FieldLedger.accounts[year])) do
+            local account = FieldLedger.accounts[year][farmlandId]
+            local path = string.format("%s.feld(%d)", yearPath, j - 1)
+            setXMLInt(xml, path .. "#id", farmlandId)
+            setXMLFloat(xml, path .. "#haGeerntet", account.harvestedHa)
+            setXMLFloat(xml, path .. "#haGesaet", account.sownHa)
+            writeLiters(xml, path .. ".ernte", account.harvest)
+            writeLiters(xml, path .. ".saat", account.seeds)
+            writeLiters(xml, path .. ".spray", account.spray)
+        end
+    end
+end
+
+function FieldLedger.readFromXML(xml, base)
+    FieldLedger.accounts = {}
+    FieldLedger.yearOffset = getXMLInt(xml, base .. "#yearOffset")
+
+    local yearIndex = 0
+    while true do
+        local yearPath = string.format("%s.jahr(%d)", base, yearIndex)
+        local year = getXMLInt(xml, yearPath .. "#nr")
+        if year == nil then
+            return
+        end
+
+        local fieldIndex = 0
+        while true do
+            local path = string.format("%s.feld(%d)", yearPath, fieldIndex)
+            local farmlandId = getXMLInt(xml, path .. "#id")
+            if farmlandId == nil then
+                break
+            end
+
+            local account = FieldLedger.getAccount(farmlandId, year)
+            account.harvestedHa = getXMLFloat(xml, path .. "#haGeerntet") or 0
+            account.sownHa = getXMLFloat(xml, path .. "#haGesaet") or 0
+            account.harvest = readLiters(xml, path .. ".ernte")
+            account.seeds = readLiters(xml, path .. ".saat")
+            account.spray = readLiters(xml, path .. ".spray")
+            fieldIndex = fieldIndex + 1
+        end
+        yearIndex = yearIndex + 1
+    end
+end
+
+--- Console command: lists the fields of the own farm, best margin per hectare first.
+function FieldLedger:consoleCommandPrint(yearText)
+    if g_server == nil then
+        return "The ledger is kept on the server."
+    end
+
+    local year = tonumber(yearText) or FieldLedger.getCurrentYear()
+    local farmId = FieldAnalyzer.getLocalFarmId()
+    local results = {}
+    for farmlandId in pairs(FieldLedger.accounts[year] or {}) do
+        if farmId == nil or g_farmlandManager:getFarmlandOwner(farmlandId) == farmId then
+            table.insert(results, FieldLedger.getResult(farmlandId, year))
+        end
+    end
+    table.sort(results, function(a, b) return a.marginPerHa > b.marginPerHa end)
+
+    print(string.format("Field ledger, year %d", year))
+    print(string.format("  %-6s %7s %11s %11s %11s %11s", "field", "ha", "revenue", "seeds", "spray", "margin/ha"))
+    for _, result in ipairs(results) do
+        print(string.format("  %-6d %7.1f %11.0f %11.0f %11.0f %11.0f", result.farmlandId, result.hectares,
+            result.revenue, result.seedCosts, result.sprayCosts, result.marginPerHa))
+        for _, name in ipairs(getSortedKeys(result.harvest)) do
+            print(string.format("         %-16s %10.0f l", name, result.harvest[name]))
+        end
+    end
+    return string.format("%d fields", #results)
 end

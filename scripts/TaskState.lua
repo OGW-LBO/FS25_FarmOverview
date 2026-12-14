@@ -1,74 +1,51 @@
--- TaskState.lua
--- Bearbeitungsstatus des Aufgabenzettels: wer hat eine Aufgabe uebernommen. Der Server haelt den Stand fuer alle Farmen, speichert ihn
--- mit dem Spielstand (fruchtfolgeAdvisor.xml, Knoten "aufgaben") und verteilt
--- jede Aenderung an alle Clients (TaskStateEvent).
---
--- Eintrag: entries[key] = { status = 1 (uebernommen), who, day }
--- day ist environment.currentMonotonicDay zum Zeitpunkt der Aenderung.
---
--- Grundregel: OB eine Aufgabe besteht, entscheidet allein der Spielzustand.
--- Ist die Arbeit getan (Feld geerntet, Trog gefuellt, Silo geleert), erzeugt
--- TaskAnalyzer die Aufgabe nicht mehr - sie verschwindet von selbst. Ein
--- Status kann eine erledigte Arbeit also nie zurueckholen.
--- Der einzige Status ist "uebernommen": jemand kuemmert sich, sein Name
--- steht bei allen Mitspielern dabei. Ein Klick schaltet offen <-> uebernommen.
--- Verschwindet der Anlass, raeumt cleanup() den Status weg - es wird nichts
--- gesammelt. Tritt derselbe
--- Anlass spaeter neu auf (naechste Ernte), beginnt die Aufgabe wieder offen.
--- Beim Speichern verwirft der Server zusaetzlich Eintraege, die aelter als
--- KEEP_DAYS sind (z. B. von Hoefen, deren Spieler nie mehr hineinschauen).
+-- Keeps which player has taken over which task. The server decides and saves, clients ask.
 
 TaskState = {}
 
-TaskState.STATUS_OPEN  = 0
+TaskState.STATUS_OPEN = 0
 TaskState.STATUS_TAKEN = 1
--- 2 war frueher "ausgeblendet"; alte Eintraege im Spielstand zaehlen als offen.
-TaskState.STATUS_OLD_HIDDEN = 2
 
-TaskState.KEEP_DAYS  = 30
+--- Takeovers older than this are not saved any more.
+TaskState.KEEP_DAYS = 30
 
-TaskState.entries   = {}
+--- A task has to be missing this often in a row before its takeover is removed.
+TaskState.MAX_MISSES = 2
+
+TaskState.entries = {}
+TaskState.misses = {}
 TaskState.listeners = {}
 
+--- Entries of the savegame whose barn, production or vehicle has not been found yet.
+TaskState.unresolvedItems = {}
+
 function TaskState.today()
-    local env = g_currentMission ~= nil and g_currentMission.environment or nil
-    if env ~= nil and type(env.currentMonotonicDay) == "number" then
-        return env.currentMonotonicDay
-    end
-    return 0
+    return g_currentMission.environment.currentMonotonicDay or 0
 end
 
---- Name des lokalen Spielers fuer "uebernommen von".
 function TaskState.localName()
     if g_localPlayer ~= nil and g_localPlayer.getNickname ~= nil then
-        local n = g_localPlayer:getNickname()
-        if type(n) == "string" and n ~= "" then
-            return n
+        local name = g_localPlayer:getNickname()
+        if name ~= nil and name ~= "" then
+            return name
         end
     end
-    if FruchtfolgeAdvisor ~= nil and FruchtfolgeAdvisor.L ~= nil then
-        return FruchtfolgeAdvisor.L("fa_task_me", "me")
-    end
-    return "me"
+    return OverviewFormat.getText("fa_task_me", "me")
 end
 
---- Wirksamer Status einer Aufgabe: "open" | "taken", Name.
 function TaskState.getEffective(key)
-    local e = TaskState.entries[key]
-    if e == nil then
-        return "open", ""
-    end
-    if e.status == TaskState.STATUS_TAKEN then
-        return "taken", e.who or ""
+    local entry = TaskState.entries[key]
+    if entry ~= nil then
+        return "taken", entry.who
     end
     return "open", ""
 end
 
---- Einen Eintrag setzen (lokal, ohne Netzwerk).
 function TaskState.apply(key, status, who, day)
     if type(key) ~= "string" or key == "" then
         return
     end
+
+    TaskState.misses[key] = nil
     if status == TaskState.STATUS_TAKEN then
         TaskState.entries[key] = { status = status, who = who or "", day = day or TaskState.today() }
     else
@@ -76,122 +53,157 @@ function TaskState.apply(key, status, who, day)
     end
 end
 
---- Alle Eintraege als Liste (fuer Voll-Sync und Speichern).
-function TaskState.allItems()
-    local liste = {}
-    for key, e in pairs(TaskState.entries) do
-        liste[#liste + 1] = { key = key, status = e.status, who = e.who or "", day = e.day or 0 }
+local function getBelongsToFarm(key, farmId)
+    local prefix = tostring(farmId) .. ":"
+    return string.sub(key, 1, #prefix) == prefix
+end
+
+--- Returns the entries of one farm as a list.
+function TaskState.getItems(farmId)
+    local items = {}
+    for key, entry in pairs(TaskState.entries) do
+        if getBelongsToFarm(key, farmId) then
+            table.insert(items, { key = key, status = entry.status, who = entry.who, day = entry.day })
+        end
     end
-    return liste
+    return items
 end
 
 function TaskState.replaceAll(items)
     TaskState.entries = {}
-    for _, it in ipairs(items or {}) do
-        TaskState.apply(it.key, it.status, it.who, it.day)
+    TaskState.misses = {}
+    for _, item in ipairs(items) do
+        TaskState.apply(item.key, item.status, item.who, item.day)
     end
 end
 
--- Aenderungen melden ----------------------------------------
-function TaskState.addListener(fn)
-    if type(fn) == "function" then
-        table.insert(TaskState.listeners, fn)
-    end
+function TaskState.addListener(callback)
+    table.insert(TaskState.listeners, callback)
 end
 
 function TaskState.notifyChanged()
-    for _, fn in ipairs(TaskState.listeners) do
-        fn()
+    for _, callback in ipairs(TaskState.listeners) do
+        callback()
     end
 end
 
---- Klick auf eine Aufgabe: offen <-> uebernommen (ich).
+--- Takes over a task or hands it back.
 function TaskState.cycle(key)
-    local st = TaskState.getEffective(key)
-    local neu = TaskState.STATUS_TAKEN
-    if st == "taken" then
-        neu = TaskState.STATUS_OPEN
+    local status = TaskState.STATUS_TAKEN
+    if TaskState.getEffective(key) == "taken" then
+        status = TaskState.STATUS_OPEN
     end
-    Logging.info("[FarmOverview] Aufgabe %s: %s -> %s", tostring(key), tostring(st),
-        neu == TaskState.STATUS_TAKEN and "taken" or "open")
-    TaskState.request(key, neu, TaskState.localName())
+    TaskState.request(key, status, TaskState.localName())
 end
 
---- Aenderung ausfuehren: der Server setzt und verteilt selbst, ein Client
---- schickt den Wunsch an den Server (der bleibt autoritativ).
+--- On a client the change is shown at once, the server confirms or corrects it.
 function TaskState.request(key, status, who)
+    local today = TaskState.today()
+    TaskState.apply(key, status, who, today)
+
+    local items = { { key = key, status = status, who = who, day = today } }
     if g_server ~= nil then
-        TaskState.apply(key, status, who, TaskState.today())
-        if TaskStateEvent ~= nil and TaskStateEvent.broadcastChange ~= nil then
-            TaskStateEvent.broadcastChange({ { key = key, status = status, who = who or "", day = TaskState.today() } })
-        end
-        TaskState.notifyChanged()
-    elseif TaskStateEvent ~= nil and TaskStateEvent.sendChange ~= nil then
-        -- Sofort lokal anzeigen; die Bestaetigung des Servers ueberschreibt es.
-        TaskState.apply(key, status, who, TaskState.today())
-        TaskStateEvent.sendChange({ { key = key, status = status, who = who or "", day = 0 } })
-        TaskState.notifyChanged()
+        TaskStateEvent.sendToFarm(FieldAnalyzer.getLocalFarmId(), items)
+    else
+        TaskStateEvent.sendChange(items)
     end
+    TaskState.notifyChanged()
 end
 
---- Status von Aufgaben entfernen, deren Anlass nicht mehr besteht.
---- aufgaben = aktuelle Liste aus TaskAnalyzer.build(), farmId = eigener Hof.
---- Nur Schluessel des eigenen Hofes werden geprueft (Praefix "<farmId>:").
-function TaskState.cleanup(aufgaben, farmId)
-    local aktuell = {}
-    for _, t in ipairs(aufgaben or {}) do
-        aktuell[t.key] = true
-    end
-    local praefix = tostring(farmId) .. ":"
-    local weg = {}
-    for key, _ in pairs(TaskState.entries) do
-        if string.sub(key, 1, #praefix) == praefix and not aktuell[key] then
-            weg[#weg + 1] = { key = key, status = TaskState.STATUS_OPEN, who = "", day = 0 }
-        end
-    end
-    if #weg == 0 then
+--- Server: removes the takeovers of tasks that are done.
+--- @param currentKeys table set of the keys that are still on the list of the farm
+function TaskState.cleanup(currentKeys, farmId)
+    if g_server == nil then
         return
     end
-    for _, it in ipairs(weg) do
-        TaskState.entries[it.key] = nil
-    end
-    if g_server ~= nil then
-        if TaskStateEvent ~= nil and TaskStateEvent.broadcastChange ~= nil then
-            TaskStateEvent.broadcastChange(weg)
+
+    local removed = {}
+    for key in pairs(TaskState.entries) do
+        if getBelongsToFarm(key, farmId) then
+            if currentKeys[key] then
+                TaskState.misses[key] = nil
+            else
+                TaskState.misses[key] = (TaskState.misses[key] or 0) + 1
+                if TaskState.misses[key] >= TaskState.MAX_MISSES then
+                    table.insert(removed, { key = key, status = TaskState.STATUS_OPEN, who = "", day = 0 })
+                end
+            end
         end
-    elseif TaskStateEvent ~= nil and TaskStateEvent.sendChange ~= nil then
-        TaskStateEvent.sendChange(weg)
     end
+
+    if #removed == 0 then
+        return
+    end
+    for _, item in ipairs(removed) do
+        TaskState.apply(item.key, item.status)
+    end
+    TaskStateEvent.sendToFarm(farmId, removed)
+    TaskState.notifyChanged()
 end
 
--- Speichern / Laden (nur Server) ----------------------------
+--- Server: assigns the saved takeovers to the objects that have been loaded meanwhile.
+function TaskState.resolveSavedItems()
+    if #TaskState.unresolvedItems == 0 then
+        return
+    end
+
+    local remaining = {}
+    for _, item in ipairs(TaskState.unresolvedItems) do
+        local key = TaskKeys.fromSavegame(item.key)
+        if key ~= nil then
+            TaskState.apply(key, item.status, item.who, item.day)
+        else
+            table.insert(remaining, item)
+        end
+    end
+    TaskState.unresolvedItems = remaining
+end
+
 function TaskState.writeToXML(xml, base)
-    local heute = TaskState.today()
-    local i = 0
-    for key, e in pairs(TaskState.entries) do
-        if heute - (e.day or 0) <= TaskState.KEEP_DAYS then
-            local pfad = string.format("%s.task(%d)", base, i)
-            setXMLString(xml, pfad .. "#key", key)
-            setXMLInt(xml, pfad .. "#status", e.status or 0)
-            setXMLString(xml, pfad .. "#who", e.who or "")
-            setXMLInt(xml, pfad .. "#day", e.day or 0)
-            i = i + 1
+    local items = {}
+    for key, entry in pairs(TaskState.entries) do
+        local savedKey = TaskKeys.toSavegame(key)
+        if savedKey ~= nil then
+            table.insert(items, { key = savedKey, status = entry.status, who = entry.who, day = entry.day })
+        end
+    end
+    for _, item in ipairs(TaskState.unresolvedItems) do
+        table.insert(items, item)
+    end
+    table.sort(items, function(a, b) return a.key < b.key end)
+
+    local today = TaskState.today()
+    local index = 0
+    for _, item in ipairs(items) do
+        if today - item.day <= TaskState.KEEP_DAYS then
+            local path = string.format("%s.task(%d)", base, index)
+            setXMLString(xml, path .. "#key", item.key)
+            setXMLInt(xml, path .. "#status", item.status)
+            setXMLString(xml, path .. "#who", item.who)
+            setXMLInt(xml, path .. "#day", item.day)
+            index = index + 1
         end
     end
 end
 
 function TaskState.readFromXML(xml, base)
     TaskState.entries = {}
-    local i = 0
+    TaskState.misses = {}
+    TaskState.unresolvedItems = {}
+
+    local index = 0
     while true do
-        local pfad = string.format("%s.task(%d)", base, i)
-        if not hasXMLProperty(xml, pfad .. "#key") then
+        local path = string.format("%s.task(%d)", base, index)
+        local key = getXMLString(xml, path .. "#key")
+        if key == nil then
             break
         end
-        TaskState.apply(getXMLString(xml, pfad .. "#key"),
-            getXMLInt(xml, pfad .. "#status") or 0,
-            getXMLString(xml, pfad .. "#who") or "",
-            getXMLInt(xml, pfad .. "#day") or 0)
-        i = i + 1
+
+        local status = getXMLInt(xml, path .. "#status") or TaskState.STATUS_OPEN
+        if status == TaskState.STATUS_TAKEN and string.match(key, "^%d+:[%w_]+:.+$") ~= nil then
+            table.insert(TaskState.unresolvedItems, { key = key, status = status,
+                who = getXMLString(xml, path .. "#who") or "", day = getXMLInt(xml, path .. "#day") or 0 })
+        end
+        index = index + 1
     end
 end

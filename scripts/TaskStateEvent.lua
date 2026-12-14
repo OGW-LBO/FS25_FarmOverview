@@ -1,15 +1,7 @@
--- TaskStateEvent.lua
--- Synchronisiert den Bearbeitungsstatus des Aufgabenzettels (TaskState).
---
---   MODE_REQUEST  Client -> Server: bitte den ganzen Stand schicken
---   MODE_FULL     Server -> Client: ganzer Stand (ersetzt den lokalen)
---   MODE_CHANGE   Client -> Server: Aenderungswunsch
---                 Server -> alle:   bestaetigte Aenderung
---
--- Wire-Format: Modus (UInt8), dann Anzahl (Int32) und je Eintrag
--- key (String), status (UInt8), who (String), day (Int32). Keine Booleans,
--- keine and/or-Kurzformen auf Werten - siehe Stream-Falle bei AOSettingsEvent.
--- Aufbau nach CropSelectionEvent (emptyNew/new/writeStream/readStream/run).
+-- Synchronizes which player has taken over a task.
+--   MODE_REQUEST  client to server: requests the complete state
+--   MODE_FULL     server to client: complete state, replaces the local one
+--   MODE_CHANGE   client to server: requested change, server to the farm: confirmed change
 
 TaskStateEvent = {}
 local TaskStateEvent_mt = Class(TaskStateEvent, Event)
@@ -17,10 +9,12 @@ local TaskStateEvent_mt = Class(TaskStateEvent, Event)
 InitEventClass(TaskStateEvent, "TaskStateEvent")
 
 TaskStateEvent.MODE_REQUEST = 0
-TaskStateEvent.MODE_FULL    = 1
-TaskStateEvent.MODE_CHANGE  = 2
+TaskStateEvent.MODE_FULL = 1
+TaskStateEvent.MODE_CHANGE = 2
 
 TaskStateEvent.MAX_ITEMS = 2000
+TaskStateEvent.MAX_ENTRIES_PER_FARM = 1000
+TaskStateEvent.MAX_KEY_LENGTH = 200
 
 function TaskStateEvent.emptyNew()
     return Event.new(TaskStateEvent_mt)
@@ -28,105 +22,143 @@ end
 
 function TaskStateEvent.new(mode, items)
     local self = TaskStateEvent.emptyNew()
-    self.mode  = mode or TaskStateEvent.MODE_REQUEST
+    self.mode = mode or TaskStateEvent.MODE_REQUEST
     self.items = items or {}
     return self
 end
 
 function TaskStateEvent:writeStream(streamId, connection)
     streamWriteUInt8(streamId, self.mode)
-    if self.mode ~= TaskStateEvent.MODE_REQUEST then
-        local n = math.min(#self.items, TaskStateEvent.MAX_ITEMS)
-        streamWriteInt32(streamId, n)
-        for i = 1, n do
-            local it = self.items[i]
-            streamWriteString(streamId, tostring(it.key or ""))
-            streamWriteUInt8(streamId, it.status or 0)
-            streamWriteString(streamId, tostring(it.who or ""))
-            streamWriteInt32(streamId, it.day or 0)
-        end
+    if self.mode == TaskStateEvent.MODE_REQUEST then
+        return
+    end
+
+    local numItems = math.min(#self.items, TaskStateEvent.MAX_ITEMS)
+    streamWriteInt32(streamId, numItems)
+    for i = 1, numItems do
+        local item = self.items[i]
+        streamWriteString(streamId, item.key)
+        streamWriteUInt8(streamId, item.status)
+        streamWriteString(streamId, item.who or "")
+        streamWriteInt32(streamId, item.day or 0)
     end
 end
 
 function TaskStateEvent:readStream(streamId, connection)
-    self.mode  = streamReadUInt8(streamId)
+    self.mode = streamReadUInt8(streamId)
     self.items = {}
+
     if self.mode ~= TaskStateEvent.MODE_REQUEST then
-        local n = streamReadInt32(streamId)
-        for i = 1, n do
-            local it = {}
-            it.key    = streamReadString(streamId)
-            it.status = streamReadUInt8(streamId)
-            it.who    = streamReadString(streamId)
-            it.day    = streamReadInt32(streamId)
-            self.items[i] = it
+        local numItems = streamReadInt32(streamId)
+        if numItems < 0 or numItems > TaskStateEvent.MAX_ITEMS then
+            EventGuard.logRejected("TaskStateEvent", connection, "invalid number of items")
+            return
+        end
+
+        for i = 1, numItems do
+            local item = {}
+            item.key = streamReadString(streamId)
+            item.status = streamReadUInt8(streamId)
+            item.who = streamReadString(streamId)
+            item.day = streamReadInt32(streamId)
+            self.items[i] = item
         end
     end
+
     self:run(connection)
 end
 
 function TaskStateEvent:run(connection)
-    -- connection:getIsServer() == true  -> Empfaenger ist ein Client
-    local empfaengerIstClient = connection:getIsServer()
-
-    if self.mode == TaskStateEvent.MODE_REQUEST then
-        if not empfaengerIstClient and g_server ~= nil then
-            connection:sendEvent(TaskStateEvent.new(TaskStateEvent.MODE_FULL, TaskState.allItems()))
-        end
-    elseif self.mode == TaskStateEvent.MODE_FULL then
-        if empfaengerIstClient then
-            TaskState.replaceAll(self.items)
-            TaskState.notifyChanged()
-        end
+    if EventGuard.isFromServer(connection) then
+        self:runOnClient()
+    elseif self.mode == TaskStateEvent.MODE_REQUEST then
+        TaskStateEvent.sendFullState(connection)
     elseif self.mode == TaskStateEvent.MODE_CHANGE then
-        if empfaengerIstClient then
-            for _, it in ipairs(self.items) do
-                TaskState.apply(it.key, it.status, it.who, it.day)
-            end
-            TaskState.notifyChanged()
-        elseif g_server ~= nil then
-            -- Server: mit SEINEM Spieltag stempeln, uebernehmen, an alle verteilen
-            local heute = TaskState.today()
-            for _, it in ipairs(self.items) do
-                it.day = heute
-                TaskState.apply(it.key, it.status, it.who, heute)
-            end
-            TaskStateEvent.broadcastChange(self.items)
-            TaskState.notifyChanged()
+        self:runChangeOnServer(connection)
+    else
+        EventGuard.logRejected("TaskStateEvent", connection, "only the server sends the complete state")
+    end
+end
+
+function TaskStateEvent:runOnClient()
+    if self.mode == TaskStateEvent.MODE_FULL then
+        TaskState.replaceAll(self.items)
+    else
+        for _, item in ipairs(self.items) do
+            TaskState.apply(item.key, item.status, item.who, item.day)
         end
     end
+    TaskState.notifyChanged()
 end
 
-local function serverConnection()
-    if g_client == nil or g_client.getServerConnection == nil then
-        return nil
+local function getIsValidKey(key, farmId)
+    return #key <= TaskStateEvent.MAX_KEY_LENGTH
+        and string.find(key, "%c") == nil
+        and string.match(key, "^(%d+):[%w_]+:.+$") == tostring(farmId)
+end
+
+function TaskStateEvent:runChangeOnServer(connection)
+    local farmId = EventGuard.getSenderFarmId(connection)
+    local senderName = EventGuard.getSenderName(connection)
+    local today = TaskState.today()
+    local numEntries = farmId ~= nil and #TaskState.getItems(farmId) or 0
+    local accepted = {}
+    local isRejected = false
+
+    for _, item in ipairs(self.items) do
+        local isTakeover = item.status == TaskState.STATUS_TAKEN
+        local isNew = TaskState.entries[item.key] == nil
+        local isValid = farmId ~= nil and getIsValidKey(item.key, farmId)
+        if isTakeover and isNew and numEntries >= TaskStateEvent.MAX_ENTRIES_PER_FARM then
+            isValid = false
+        end
+
+        if isValid then
+            local status = isTakeover and TaskState.STATUS_TAKEN or TaskState.STATUS_OPEN
+            local who = isTakeover and senderName or ""
+            TaskState.apply(item.key, status, who, today)
+            table.insert(accepted, { key = item.key, status = status, who = who, day = today })
+            if isTakeover and isNew then
+                numEntries = numEntries + 1
+            end
+        else
+            isRejected = true
+        end
     end
-    return g_client:getServerConnection()
+
+    if #accepted < #self.items then
+        EventGuard.logRejected("TaskStateEvent", connection, "task does not belong to the sender's farm or limit reached")
+    end
+
+    if #accepted > 0 then
+        TaskStateEvent.sendToFarm(farmId, accepted)
+        TaskState.notifyChanged()
+    end
+
+    -- The client shows its change before the server confirms it.
+    if isRejected then
+        TaskStateEvent.sendFullState(connection)
+    end
 end
 
---- Client: ganzen Stand beim Server anfragen (beim Oeffnen der Ansichten).
+--- Server: sends the state of the player's own farm.
+function TaskStateEvent.sendFullState(connection)
+    local farmId = EventGuard.getSenderFarmId(connection)
+    local items = farmId ~= nil and TaskState.getItems(farmId) or {}
+    connection:sendEvent(TaskStateEvent.new(TaskStateEvent.MODE_FULL, items))
+end
+
+--- Client: requests the complete state from the server.
 function TaskStateEvent.request()
-    if g_server ~= nil then
-        return
-    end
-    local verbindung = serverConnection()
-    if verbindung ~= nil then
-        verbindung:sendEvent(TaskStateEvent.new(TaskStateEvent.MODE_REQUEST))
-    end
+    g_client:getServerConnection():sendEvent(TaskStateEvent.new(TaskStateEvent.MODE_REQUEST))
 end
 
---- Client: Aenderungswunsch an den Server.
+--- Client: requests a change from the server.
 function TaskStateEvent.sendChange(items)
-    local verbindung = serverConnection()
-    if verbindung ~= nil then
-        verbindung:sendEvent(TaskStateEvent.new(TaskStateEvent.MODE_CHANGE, items))
-    end
+    g_client:getServerConnection():sendEvent(TaskStateEvent.new(TaskStateEvent.MODE_CHANGE, items))
 end
 
---- Server: bestaetigte Aenderung an alle Clients.
-function TaskStateEvent.broadcastChange(items)
-    if g_server == nil or g_server.broadcastEvent == nil then
-        return
-    end
-    g_server:broadcastEvent(TaskStateEvent.new(TaskStateEvent.MODE_CHANGE, items), false)
+--- Server: sends a confirmed change to the players of the farm.
+function TaskStateEvent.sendToFarm(farmId, items)
+    FarmSync.sendToFarm(farmId, { TaskStateEvent.new(TaskStateEvent.MODE_CHANGE, items) })
 end

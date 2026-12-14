@@ -1,50 +1,31 @@
--- TopCropEvent.lua
--- Verteilt die gemerkten Saatfrucht-Empfehlungen des Servers
--- (FruchtfolgeAdvisor.lastTop) an die Clients.
---
--- Warum ueberhaupt: Die Punkte einer Frucht wandern staendig (der Lagerbestand
--- geht in die Bewertung ein), die Empfehlung selbst soll aber stehen bleiben.
--- Darum merkt sich der Mod je Feld, was einmal ermittelt wurde. Fuehrte das
--- jeder Rechner fuer sich, entschied der Zufall: Wer laenger auf dem Server
--- war, hing an seiner gemerkten Frucht; wer spaeter dazukam, sah eine andere.
--- Am 22.11.2026 im Spiel beobachtet - Feld 66 zeigte beim einen Sonnenblumen,
--- beim anderen Triticale, und daraus wurde sogar eine unterschiedliche
--- Schrittfolge (Triticale braucht mehr Stickstoff, also stand dort
--- zusaetzlich "duengen").
---
--- Verbindlich ist deshalb der Server. Er schickt seinen Stand auf Anfrage
--- (sendTo) und von sich aus, sobald sich etwas aendert (broadcast).
---
--- Aufbau und Stueckelung wie FruitMemoryEvent.
+-- Sends the recommended and planned crop of each field of a farm from the server to its players.
 
 TopCropEvent = {}
 local TopCropEvent_mt = Class(TopCropEvent, Event)
 
 InitEventClass(TopCropEvent, "TopCropEvent")
 
-TopCropEvent.STUECK_ZEICHEN = 800
-
 function TopCropEvent.emptyNew()
     return Event.new(TopCropEvent_mt)
 end
 
---- @param text string|nil   Teilstueck des Gedaechtnis-Strings (nil = Anfrage)
---- @param erstes boolean    true = Client leert sein Gedaechtnis vorher
---- @param letztes boolean   true = Client uebernimmt nach diesem Stueck
-function TopCropEvent.new(text, erstes, letztes)
+--- @param text string? chunk of the serialized data, nil to request it
+--- @param isFirst boolean true if the client has to clear its data first
+--- @param isLast boolean true if the data is complete after this chunk
+function TopCropEvent.new(text, isFirst, isLast)
     local self = TopCropEvent.emptyNew()
-    self.hasData = (text ~= nil)
-    self.text    = text or ""
-    self.erstes  = (erstes == true)
-    self.letztes = (letztes == true)
+    self.hasData = text ~= nil
+    self.text = text or ""
+    self.isFirst = isFirst == true
+    self.isLast = isLast == true
     return self
 end
 
 function TopCropEvent:writeStream(streamId, connection)
     streamWriteBool(streamId, self.hasData)
     if self.hasData then
-        streamWriteBool(streamId, self.erstes)
-        streamWriteBool(streamId, self.letztes)
+        streamWriteBool(streamId, self.isFirst)
+        streamWriteBool(streamId, self.isLast)
         streamWriteString(streamId, self.text)
     end
 end
@@ -52,84 +33,46 @@ end
 function TopCropEvent:readStream(streamId, connection)
     self.hasData = streamReadBool(streamId)
     if self.hasData then
-        self.erstes  = streamReadBool(streamId)
-        self.letztes = streamReadBool(streamId)
-        self.text    = streamReadString(streamId)
-        if FruchtfolgeAdvisor ~= nil and FruchtfolgeAdvisor.applyRemoteTopCrops ~= nil then
-            FruchtfolgeAdvisor.applyRemoteTopCrops(self.text, self.erstes, self.letztes)
-        end
+        self.isFirst = streamReadBool(streamId)
+        self.isLast = streamReadBool(streamId)
+        self.text = streamReadString(streamId)
     end
     self:run(connection)
 end
 
 function TopCropEvent:run(connection)
-    -- connection:getIsServer() == true  -> Empfaenger ist ein Client
-    -- connection:getIsServer() == false -> Empfaenger ist der Server
-    local empfaengerIstClient = connection:getIsServer()
-    if not self.hasData and not empfaengerIstClient and g_server ~= nil then
-        TopCropEvent.sendTo(connection)
-    end
-end
-
-local function serverConnection()
-    if g_client == nil or g_client.getServerConnection == nil then return nil end
-    return g_client:getServerConnection()
-end
-
--- Eigenen Stand in Stuecke schneiden. Getrennt wird am Semikolon, damit kein
--- Eintrag zerschnitten wird.
-local function stuecke()
-    if FruchtfolgeAdvisor == nil or FruchtfolgeAdvisor.serializeTopCrops == nil then
-        return nil
-    end
-    local text = FruchtfolgeAdvisor.serializeTopCrops() or ""
-    local grenze = TopCropEvent.STUECK_ZEICHEN
-    local out = {}
-    while #text > grenze do
-        local schnitt = nil
-        for i = grenze, 1, -1 do
-            if string.sub(text, i, i) == ";" then schnitt = i break end
+    if EventGuard.isFromServer(connection) then
+        if self.hasData then
+            CropPlan.applyFromServer(self.text, self.isFirst, self.isLast)
         end
-        if schnitt == nil then schnitt = grenze end
-        out[#out + 1] = string.sub(text, 1, schnitt)
-        text = string.sub(text, schnitt + 1)
+        return
     end
-    out[#out + 1] = text
-    return out
+
+    if self.hasData then
+        EventGuard.logRejected("TopCropEvent", connection, "only the server sends crop recommendations")
+        return
+    end
+
+    TopCropEvent.sendTo(connection)
 end
 
--- Server: eigenen Stand an EINE Verbindung schicken (Antwort auf eine Anfrage).
+--- Server: creates the events with the data of one farm.
+function TopCropEvent.createForFarm(farmId)
+    return TextChunks.createEvents(TopCropEvent, CropPlan.serialize(false, farmId))
+end
+
+--- Server: sends the data of the sender's farm to a single client.
 function TopCropEvent.sendTo(connection)
-    if connection == nil or connection.sendEvent == nil then return end
-    local teile = stuecke()
-    if teile == nil then return end
-    for i, stueck in ipairs(teile) do
-        connection:sendEvent(TopCropEvent.new(stueck, i == 1, i == #teile))
+    local farmId = EventGuard.getSenderFarmId(connection)
+    if farmId == nil then
+        return
+    end
+    for _, event in ipairs(TopCropEvent.createForFarm(farmId)) do
+        connection:sendEvent(event)
     end
 end
 
--- Server: Stand an ALLE Clients verteilen.
--- Frueher gab es das nicht: der Client fragte beim Beitreten und bei jedem
--- Oeffnen der Seite nach, das galt als genug. Seit die Empfehlung festgenagelt
--- ist, ist sie aber eine verbindliche Angabe und nicht mehr eine Momentaufnahme
--- - wechselt sie durch Aussaat oder Ernte, muss das sofort bei allen ankommen,
--- sonst arbeiten zwei Spieler nach verschiedenen Zetteln. Gesendet wird nur bei
--- echter Aenderung (FruchtfolgeAdvisor._topCropsDirty), also selten.
-function TopCropEvent.broadcast()
-    if g_server == nil or g_server.broadcastEvent == nil then return end
-    local teile = stuecke()
-    if teile == nil then return end
-    for i, stueck in ipairs(teile) do
-        g_server:broadcastEvent(TopCropEvent.new(stueck, i == 1, i == #teile), false)
-    end
-end
-
--- Client: Stand beim Server anfragen (beim Beitreten und beim Oeffnen der
--- Seite). Der Server schickt ausserdem von sich aus, wenn sich etwas aendert.
+--- Client: requests the data of the own farm from the server.
 function TopCropEvent.request()
-    if g_server ~= nil then return end
-    local verbindung = serverConnection()
-    if verbindung ~= nil then
-        verbindung:sendEvent(TopCropEvent.new(nil, false, false))
-    end
+    g_client:getServerConnection():sendEvent(TopCropEvent.new(nil, false, false))
 end

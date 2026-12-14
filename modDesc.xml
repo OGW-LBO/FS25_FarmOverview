@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8" standalone="no"?>
-<modDesc descVersion="115">
+<modDesc descVersion="117">
     <author>OGW</author>
-    <version>1.3.1.2</version>
+    <version>1.4.0.0</version>
     <title>
         <en>Farm Overview</en>
         <de>Betriebsübersicht</de>
@@ -26,7 +26,24 @@ Press ESC and open the Farm Overview page - its tab sits between Statistics and 
 SOIL HEALTH
 Sowing is compared to the previous crop: a good rotation and legumes or grass raise soil health, monoculture lowers it, and the harvest yield follows it.
 
-Crop data is read from the loaded map, so custom map crops are covered. Multiplayer and dedicated server capable - server and all players need the same version of the mod. The full guide is in the in-game help (ESC - Help - Farm Overview). PC/Mac only.]]></en>
+WITH AND WITHOUT SEASONS
+Works with seasonal growth switched on or off. With seasonal growth, crops that cannot be sown in the current month stand further down with the month from which they can be sown. Without it every crop can be sown at any time, so there is no such hint. If you change the setting in a running savegame, the mod adapts by itself.
+
+Crop data is read from the loaded map, so custom map crops are covered. Multiplayer and dedicated server capable - server and all players need the same version of the mod. The full guide is in the in-game help (ESC - Help - Farm Overview). PC/Mac only.
+
+CHANGELOG
+Version 1.4.0.0
+- With seasonal growth, crops that cannot be sown in the current month stand further down with a hint like "sowable from September".
+- Every field is now measured at 25 to 50 points instead of 5, so half-finished work is recognised reliably.
+- The calculation is spread over many frames and no longer causes short stutters.
+- Multiplayer: every farm only receives and changes its own plans, fields, soil values and tasks. The server checks every request.
+- Dedicated server: each farm is calculated separately.
+- Sold land passes its soil health and previous crop on to the new owner.
+- Recipes whose output is full no longer count twice in the storage outlook.
+- The guide uses the help of the game directly.
+- Savegames and settings are kept.
+
+Latest version and bug reports: github.com/OGW-LBO/FS25_FarmOverview]]></en>
         <de><![CDATA[Die Betriebsübersicht bringt deinen ganzen Hof auf eine Seite im ESC-Menü - Felder, Bodengesundheit, Lager, Tiere, Produktionen, offene Aufgaben und die Früchte der Karte.
 
 ZUSAMMEN MIT AGRAR-ÖKONOMIE
@@ -45,11 +62,28 @@ ESC drücken und die Seite Betriebsübersicht öffnen - ihr Reiter sitzt zwische
 BODENGESUNDHEIT
 Die Aussaat wird mit der Vorfrucht verglichen: gute Fruchtfolge sowie Leguminosen oder Gras heben die Bodengesundheit, Monokultur senkt sie, und der Ernteertrag folgt ihr.
 
-Die Fruchtdaten kommen aus der geladenen Karte, eigene Kartenfrüchte sind also abgedeckt. Mehrspieler- und Dedicated-Server-fähig - Server und alle Mitspieler brauchen dieselbe Version der Mod. Die ausführliche Anleitung steht in der Spielhilfe (ESC - Hilfe - Betriebsübersicht). Nur PC/Mac.]]></de>
+MIT UND OHNE JAHRESZEITEN
+Funktioniert mit und ohne jahreszeitliches Wachstum. Mit Jahreszeiten stehen Früchte, die im aktuellen Monat nicht gesät werden können, weiter unten mit dem Monat, ab dem sie säbar sind. Ohne Jahreszeiten ist jede Frucht jederzeit säbar, der Hinweis entfällt. Stellst du im laufenden Spielstand um, passt sich die Mod von selbst an.
+
+Die Fruchtdaten kommen aus der geladenen Karte, eigene Kartenfrüchte sind also abgedeckt. Mehrspieler- und Dedicated-Server-fähig - Server und alle Mitspieler brauchen dieselbe Version der Mod. Die ausführliche Anleitung steht in der Spielhilfe (ESC - Hilfe - Betriebsübersicht). Nur PC/Mac.
+
+CHANGELOG
+Version 1.4.0.0
+- Mit Jahreszeiten stehen Früchte, die im aktuellen Monat nicht gesät werden können, weiter unten mit einem Hinweis wie „säbar ab September“.
+- Jedes Feld wird jetzt an 25 bis 50 statt an 5 Punkten gemessen, halb fertige Arbeit wird damit zuverlässig erkannt.
+- Die Berechnung verteilt sich auf viele Bilder und verursacht keine kurzen Ruckler mehr.
+- Mehrspieler: Jeder Hof bekommt und ändert nur seine eigenen Pläne, Felder, Bodenwerte und Aufgaben. Der Server prüft jede Anfrage.
+- Dedicated Server: Jeder Hof wird für sich berechnet.
+- Verkauftes Land gibt Bodengesundheit und Vorfrucht an den neuen Besitzer weiter.
+- Rezepte mit vollem Ausgang zählen in der Lagervorschau nicht mehr doppelt.
+- Die Anleitung nutzt direkt die Hilfe des Spiels.
+- Spielstände und Einstellungen bleiben erhalten.
+
+Aktuelle Fassung und Fehlermeldungen: github.com/OGW-LBO/FS25_FarmOverview]]></de>
         <fr><![CDATA[Farm Overview réunit toute votre exploitation sur une page du menu ÉCHAP - champs, santé du sol, stockage, animaux, productions, tâches à faire et cultures de la carte.
 
 AVEC ÉCONOMIE AGRICOLE
-L'Aperçu de l'exploitation fonctionne seul. Si le mod Économie Agricole (Farm Economy) est aussi installé, la rubrique supplémentaire Finances affiche la comparaison annuelle (patrimoine net, revenus, dépenses et résultat par rapport à l'année précédente), et tout l'aperçu se trouve aussi sur son PC de la ferme (Ctrl+K). Pour ne l'avoir que là, activez « Aperçu uniquement sur le PC de la ferme » dans les réglages ; le menu ÉCHAP ne garde alors que les réglages.
+L'Aperçu de l'exploitation fonctionne seul. Si le mod Économie Agricole (Farm Economy) est aussi installé, la rubrique supplémentaire Finances affiche la comparaison annuelle : patrimoine net, revenus, dépenses et résultat par rapport à l'année précédente.
 
 UTILISATION
 Appuyez sur ÉCHAP et ouvrez la page Aperçu de l'exploitation - son onglet se trouve entre Statistiques et Réglages. Changez de rubrique avec les onglets du haut :
@@ -64,7 +98,24 @@ Appuyez sur ÉCHAP et ouvrez la page Aperçu de l'exploitation - son onglet se t
 SANTÉ DU SOL
 Le semis est comparé à la culture précédente : une bonne rotation ainsi que les légumineuses ou l'herbe améliorent la santé du sol, la monoculture la dégrade, et le rendement de la récolte la suit.
 
-Les données des cultures sont lues depuis la carte chargée, les cultures propres à une carte sont donc prises en compte. Compatible multijoueur et serveur dédié - le serveur et tous les joueurs doivent avoir la même version du mod. Le guide complet se trouve dans l'aide du jeu (ÉCHAP - Aide - Aperçu de l'exploitation). PC/Mac uniquement.]]></fr>
+AVEC ET SANS SAISONS
+Fonctionne avec ou sans croissance saisonnière. Avec les saisons, les cultures qui ne peuvent pas être semées ce mois-ci figurent plus bas avec le mois à partir duquel le semis est possible. Sans les saisons, chaque culture peut être semée à tout moment et l'indication disparaît. Si vous changez ce réglage dans une partie en cours, le mod s'adapte de lui-même.
+
+Les données des cultures sont lues depuis la carte chargée, les cultures propres à une carte sont donc prises en compte. Compatible multijoueur et serveur dédié - le serveur et tous les joueurs doivent avoir la même version du mod. Le guide complet se trouve dans l'aide du jeu (ÉCHAP - Aide - Aperçu de l'exploitation). PC/Mac uniquement.
+
+CHANGELOG
+Version 1.4.0.0
+- Avec les saisons, les cultures qui ne peuvent pas être semées ce mois-ci figurent plus bas avec une indication comme « semis possible dès septembre ».
+- Chaque champ est désormais mesuré en 25 à 50 points au lieu de 5, un travail à moitié fait est donc reconnu de façon fiable.
+- Le calcul est réparti sur de nombreuses images et ne provoque plus de petits à-coups.
+- Multijoueur : chaque ferme ne reçoit et ne modifie que ses propres plans, champs, valeurs du sol et tâches. Le serveur vérifie chaque demande.
+- Serveur dédié : chaque ferme est calculée séparément.
+- Un terrain vendu transmet sa santé du sol et sa culture précédente au nouveau propriétaire.
+- Les recettes dont la sortie est pleine ne comptent plus deux fois dans la projection des stocks.
+- Le guide utilise directement l'aide du jeu.
+- Les sauvegardes et les réglages sont conservés.
+
+Dernière version et signalement de bugs : github.com/OGW-LBO/FS25_FarmOverview]]></fr>
     </description>
     <iconFilename>icon_FarmOverview.dds</iconFilename>
     <multiplayer supported="true"/>
@@ -93,16 +144,6 @@ Les données des cultures sont lues depuis la carte chargée, les cultures propr
             <en>Production</en>
             <de>Produktion</de>
             <fr>Production</fr>
-        </text>
-        <text name="fa_tab_report">
-            <en>Report</en>
-            <de>Report</de>
-            <fr>Rapport</fr>
-        </text>
-        <text name="fa_tab_crops">
-            <en>Crops</en>
-            <de>Früchte</de>
-            <fr>Cultures</fr>
         </text>
         <text name="fa_tab_settings">
             <en>Settings</en>
@@ -210,9 +251,9 @@ Les données des cultures sont lues depuis la carte chargée, les cultures propr
             <fr>Aperçu &amp; commandes</fr>
         </text>
         <text name="fa_help_p1_intro">
-            <en>Farm Overview shows your whole farm on one page of the ESC menu: fields, soil health, storage, animals, productions, open tasks and the crops of the loaded map. Everything is evaluated fresh each time you open it.</en>
-            <de>Die Betriebsübersicht zeigt deinen ganzen Hof auf einer Seite im ESC-Menü: Felder, Bodengesundheit, Lager, Tiere, Produktionen, offene Aufgaben und die Früchte der geladenen Karte. Bei jedem Öffnen wird alles neu ausgewertet.</de>
-            <fr>L'aperçu de l'exploitation affiche toute votre ferme sur une page du menu ÉCHAP : champs, santé du sol, stockage, animaux, productions, tâches à faire et cultures de la carte chargée. Tout est recalculé à chaque ouverture.</fr>
+            <en>Farm Overview shows your whole farm on one page of the ESC menu: fields, soil health, storage, animals, productions, open tasks and the crops of the loaded map. The values are recalculated in the background every few seconds.</en>
+            <de>Die Betriebsübersicht zeigt deinen ganzen Hof auf einer Seite im ESC-Menü: Felder, Bodengesundheit, Lager, Tiere, Produktionen, offene Aufgaben und die Früchte der geladenen Karte. Die Werte werden alle paar Sekunden im Hintergrund neu berechnet.</de>
+            <fr>L'aperçu de l'exploitation affiche toute votre ferme sur une page du menu ÉCHAP : champs, santé du sol, stockage, animaux, productions, tâches à faire et cultures de la carte chargée. Les valeurs sont recalculées en arrière-plan toutes les quelques secondes.</fr>
         </text>
         <text name="fa_help_p1_open_t">
             <en>Opening</en>
@@ -233,11 +274,6 @@ Les données des cultures sont lues depuis la carte chargée, les cultures propr
             <en>The tabs at the top switch between Tasks, Fields, Animals, Production, Storage, Finances and Settings; the active tab is highlighted in green. Colours follow one rule everywhere: green is fine, yellow needs attention soon, red needs action now.</en>
             <de>Die Reiter oben wechseln zwischen Aufgaben, Felder, Tiere, Produktion, Lager, Finanzen und Einstellungen; der aktive Reiter ist grün. Die Farben folgen überall derselben Regel: grün ist in Ordnung, gelb braucht bald Aufmerksamkeit, rot braucht sofort Handeln.</de>
             <fr>Les onglets du haut passent de Tâches à Champs, Animaux, Production, Stockage, Finances et Réglages ; l'onglet actif est en vert. Les couleurs suivent partout la même règle : vert tout va bien, jaune à surveiller bientôt, rouge à traiter tout de suite.</fr>
-        </text>
-        <text name="fa_help_p1_crops_t">
-            <en>Crops</en>
-            <de>Früchte</de>
-            <fr>Cultures</fr>
         </text>
         <text name="fa_help_p1_crops">
             <en>Under Settings, the section Crops for recommendations lists every crop of the loaded map with plant family and yield, each with an ON/OFF switch. OFF removes the crop from the recommendations - a crop you never want to grow is no longer suggested. Special crops outside normal arable farming such as poplar, cotton, sugarcane and rice start switched off. The selection is saved with the savegame and applies to the whole farm; in multiplayer the server keeps it, shares it with everyone, and only the host or a logged-in admin can change it.</en>
@@ -280,9 +316,9 @@ Les données des cultures sont lues depuis la carte chargée, les cultures propr
             <fr>Réglages &amp; multijoueur</fr>
         </text>
         <text name="fa_help_p3_intro">
-            <en>In the Settings area you change every value directly on the page using the ◄ value ► selectors.</en>
-            <de>Im Bereich Einstellungen änderst du alle Werte direkt auf der Seite über die ◄ Wert ►-Auswahlfelder.</de>
-            <fr>Dans la rubrique Réglages, vous modifiez chaque valeur directement sur la page à l'aide des sélecteurs ◄ valeur ►.</fr>
+            <en>In the Settings area you change every value directly on the page using the arrows next to it.</en>
+            <de>Im Bereich Einstellungen änderst du alle Werte direkt auf der Seite über die Pfeile daneben.</de>
+            <fr>Dans la rubrique Réglages, vous modifiez chaque valeur directement sur la page à l'aide des flèches situées à côté.</fr>
         </text>
         <text name="fa_help_p3_preset_t">
             <en>Presets</en>
@@ -434,11 +470,6 @@ Les données des cultures sont lues depuis la carte chargée, les cultures propr
             <de>Keine Früchte von der Karte gelesen.</de>
             <fr>Aucune culture lue depuis la carte.</fr>
         </text>
-        <text name="fa_crops_hint">
-            <en>Click a crop to include or exclude it from the recommendations - every click toggles, so a double-click switches it back.</en>
-            <de>Klick auf eine Frucht nimmt sie in die Empfehlungen auf oder heraus - jeder Klick schaltet um, ein Doppelklick also wieder zurück.</de>
-            <fr>Cliquez sur une culture pour l'inclure ou l'exclure des recommandations - chaque clic bascule, un double-clic la rétablit donc.</fr>
-        </text>
         <text name="fa_h_goods">
             <en>GOODS</en>
             <de>WARE</de>
@@ -452,11 +483,6 @@ Les données des cultures sont lues depuis la carte chargée, les cultures propr
         <text name="fa_h_demand">
             <en>DEMAND/MONTH</en>
             <de>BEDARF/MONAT</de>
-            <fr>BESOIN/MOIS</fr>
-        </text>
-        <text name="fa_h_demandmo">
-            <en>DEMAND/MO</en>
-            <de>BEDARF/MON</de>
             <fr>BESOIN/MOIS</fr>
         </text>
         <text name="fa_h_range">
@@ -483,16 +509,6 @@ Les données des cultures sont lues depuis la carte chargée, les cultures propr
             <en>COUNT</en>
             <de>BESTAND</de>
             <fr>EFFECTIF</fr>
-        </text>
-        <text name="fa_h_age">
-            <en>AVG AGE</en>
-            <de>Ø ALTER</de>
-            <fr>ÂGE MOY.</fr>
-        </text>
-        <text name="fa_h_note">
-            <en>NOTE</en>
-            <de>HINWEIS</de>
-            <fr>REMARQUE</fr>
         </text>
         <text name="fa_h_feed">
             <en>FEED</en>
@@ -629,11 +645,6 @@ Les données des cultures sont lues depuis la carte chargée, les cultures propr
             <de>Sonderkulturen</de>
             <fr>Cultures spéciales</fr>
         </text>
-        <text name="fa_sec_todo">
-            <en>ACTION NEEDED</en>
-            <de>HANDLUNGSBEDARF</de>
-            <fr>ACTIONS À MENER</fr>
-        </text>
         <text name="fa_field">
             <en>Field</en>
             <de>Feld</de>
@@ -744,11 +755,6 @@ Les données des cultures sont lues depuis la carte chargée, les cultures propr
             <de>&gt; 10 Jahre</de>
             <fr>&gt; 10 ans</fr>
         </text>
-        <text name="fa_unit_lmo">
-            <en>L/mo</en>
-            <de>L/Mo</de>
-            <fr>L/mois</fr>
-        </text>
         <text name="fa_active">
             <en>active</en>
             <de>aktiv</de>
@@ -784,21 +790,6 @@ Les données des cultures sont lues depuis la carte chargée, les cultures propr
             <de>Rezept</de>
             <fr>Recette</fr>
         </text>
-        <text name="fa_barn_full">
-            <en>Barn full</en>
-            <de>Stall voll</de>
-            <fr>Étable pleine</fr>
-        </text>
-        <text name="fa_overaged">
-            <en>over-aged</en>
-            <de>überaltert</de>
-            <fr>trop âgé</fr>
-        </text>
-        <text name="fa_overaged_sell">
-            <en>over-aged - sell</en>
-            <de>überaltert - verkaufen</de>
-            <fr>trop âgé - à vendre</fr>
-        </text>
         <text name="fa_low">
             <en>Low:</en>
             <de>Knapp:</de>
@@ -819,40 +810,10 @@ Les données des cultures sont lues depuis la carte chargée, les cultures propr
             <de>Nachschub/Anbau einplanen</de>
             <fr>Prévoir réappro / semis</fr>
         </text>
-        <text name="fa_sell_expand">
-            <en>Sell animals / expand</en>
-            <de>Tiere verkaufen/erweitern</de>
-            <fr>Vendre / agrandir</fr>
-        </text>
-        <text name="fa_sell_late_short">
-            <en>past peak</en>
-            <de>über Bestpreis</de>
-            <fr>pic dépassé</fr>
-        </text>
         <text name="fa_calving_short">
             <en>+%d mo</en>
             <de>+%d Mo</de>
             <fr>+%d mois</fr>
-        </text>
-        <text name="fa_growing">
-            <en>%d still growing</en>
-            <de>%d wachsen noch</de>
-            <fr>%d en croissance</fr>
-        </text>
-        <text name="fa_lage_zualt">
-            <en>%d past peak</en>
-            <de>%d über dem Bestpreis</de>
-            <fr>%d au-delà du pic</fr>
-        </text>
-        <text name="fa_lage_peakvoll">
-            <en>sell now: %d at best price, barn full</en>
-            <de>jetzt verkaufen: %d im Bestpreis, Stall voll</de>
-            <fr>vendre : %d au meilleur prix, étable pleine</fr>
-        </text>
-        <text name="fa_lage_peak">
-            <en>%d at best price</en>
-            <de>%d im Bestpreis</de>
-            <fr>%d au meilleur prix</fr>
         </text>
         <text name="fa_lage_quali">
             <en>low output %d%% - feed better</en>
@@ -864,65 +825,25 @@ Les données des cultures sont lues depuis la carte chargée, les cultures propr
             <de>Tiere</de>
             <fr>animaux</fr>
         </text>
-        <text name="fa_d_peakfull">
-            <en>barn full, worth %s</en>
-            <de>Stall voll, Wert %s</de>
-            <fr>étable pleine, valeur %s</fr>
-        </text>
-        <text name="fa_d_lostvalue">
-            <en>%s below peak</en>
-            <de>%s unter Bestpreis</de>
-            <fr>%s sous le pic</fr>
-        </text>
         <text name="fa_d_feedbetter">
             <en>feed better - selling does not help</en>
             <de>besser füttern - verkaufen hilft nicht</de>
             <fr>mieux nourrir - vendre n'aide pas</fr>
-        </text>
-        <text name="fa_calving_in">
-            <en>young in ~%d mo</en>
-            <de>Nachwuchs in ~%d Mo</de>
-            <fr>petits dans ~%d mois</fr>
         </text>
         <text name="fa_herd_value">
             <en>Herd value</en>
             <de>Herdenwert</de>
             <fr>Valeur du troupeau</fr>
         </text>
-        <text name="fa_herd_ready">
-            <en>%d animals at best price = %s</en>
-            <de>%d Tiere im Bestpreis = %s</de>
-            <fr>%d animaux au meilleur prix = %s</fr>
-        </text>
         <text name="fa_h_value">
             <en>VALUE</en>
             <de>WERT</de>
             <fr>VALEUR</fr>
         </text>
-        <text name="fa_h_sell">
-            <en>SELLING</en>
-            <de>VERKAUF</de>
-            <fr>VENTE</fr>
-        </text>
         <text name="fa_more_groups">
             <en>+ %d more groups</en>
             <de>+ %d weitere</de>
             <fr>+ %d autres</fr>
-        </text>
-        <text name="fa_sell_peak">
-            <en>best price now</en>
-            <de>Bestpreis jetzt</de>
-            <fr>meilleur prix</fr>
-        </text>
-        <text name="fa_sell_late">
-            <en>past peak (%d mo)</en>
-            <de>Peak war bei %d Mo</de>
-            <fr>pic passé (%d mois)</fr>
-        </text>
-        <text name="fa_sell_wait">
-            <en>peak at %d mo</en>
-            <de>Bestpreis bei %d Mo</de>
-            <fr>pic à %d mois</fr>
         </text>
         <text name="fa_unknown_breed">
             <en>unknown breed</en>
@@ -934,30 +855,10 @@ Les données des cultures sont lues depuis la carte chargée, les cultures propr
             <de>/Tier</de>
             <fr>/tête</fr>
         </text>
-        <text name="fa_t_sellpeak">
-            <en>Best price: %s</en>
-            <de>Bestpreis: %s</de>
-            <fr>Meilleur prix : %s</fr>
-        </text>
-        <text name="fa_sell_now">
-            <en>sell now (peak passed)</en>
-            <de>jetzt verkaufen (Peak überschritten)</de>
-            <fr>vendre maintenant (pic dépassé)</fr>
-        </text>
-        <text name="fa_input_empty">
-            <en>%s: input empty</en>
-            <de>%s: Eingang leer</de>
-            <fr>%s : entrée vide</fr>
-        </text>
         <text name="fa_missing">
             <en>%s missing</en>
             <de>%s fehlt</de>
             <fr>%s manquant</fr>
-        </text>
-        <text name="fa_no_action">
-            <en>No urgent action needed.</en>
-            <de>Kein akuter Handlungsbedarf.</de>
-            <fr>Aucune action urgente.</fr>
         </text>
         <text name="fa_health_verygood">
             <en>Very good</en>
@@ -1260,11 +1161,6 @@ Les données des cultures sont lues depuis la carte chargée, les cultures propr
             <de>Stall voll: %s</de>
             <fr>Étable pleine : %s</fr>
         </text>
-        <text name="fa_t_overaged">
-            <en>Sell animals: %s</en>
-            <de>Tiere verkaufen: %s</de>
-            <fr>Vendre des animaux : %s</fr>
-        </text>
         <text name="fa_t_productivity">
             <en>Low productivity: %s</en>
             <de>Geringe Leistung: %s</de>
@@ -1357,9 +1253,9 @@ Les données des cultures sont lues depuis la carte chargée, les cultures propr
             <fr>Champs</fr>
         </text>
         <text name="fa_help_p1_fields">
-            <en>One row per own field: area, current crop (or worked/fallow), soil health with trend arrow, the recommended next crop and its rotation bonus. The line above the list names the products running low with their range (red below 1.5 months); fields whose recommendation delivers one of them carry a "!". Click a field to expand the ranking of all crops with score, bonus and range, followed by an outlook over several seasons. Click "[ collapse ]" to close it. A recommendation, once shown, stays until the field is sown or harvested - it does not drift along with the storage levels. If you want to grow something else, click that crop in the expanded list: it then shows as your choice (light blue, with a > in the field row) and the mod plans with it. Once sown, the matter is settled and it goes back to its own suggestion. When a suggestion changes, the reason is shown in the same list, so you never have to guess why something else is standing there.</en>
-            <de>Eine Zeile je eigenem Feld: Fläche, aktuelle Frucht (oder bearbeitet/brach), Bodengesundheit mit Trendpfeil, die empfohlene nächste Frucht und ihr Fruchtfolge-Bonus. Die Zeile über der Liste nennt die Produkte, die zur Neige gehen, mit ihrer Reichweite (rot unter 1,5 Monaten); Felder, deren Empfehlung eines davon liefert, tragen ein „!“. Ein Klick auf ein Feld klappt die Rangliste aller Früchte mit Bewertung, Bonus und Reichweite auf, darunter ein Weitblick über mehrere Saisons. „[ zuklappen ]“ schließt sie wieder. Eine einmal gezeigte Empfehlung bleibt stehen, bis auf dem Feld bestellt oder geerntet wird - sie wandert nicht mit dem Lagerbestand mit. Willst du etwas anderes anbauen, klick in der aufgeklappten Liste auf die Frucht: sie steht dann als deine Wahl da (hellblau, mit einem > in der Feldzeile) und der Mod plant mit ihr weiter. Nach der Aussaat ist die Sache erledigt und er empfiehlt wieder selbst. Wechselt ein Vorschlag, steht der Grund dafür in derselben Liste - so musst du nicht raten, warum da plötzlich etwas anderes steht.</de>
-            <fr>Une ligne par champ possédé : surface, culture actuelle (ou travaillé/en jachère), santé du sol avec flèche de tendance, la culture suivante conseillée et son bonus de rotation. La ligne au-dessus de la liste indique les produits bientôt épuisés avec leur autonomie (rouge sous 1,5 mois) ; les champs dont la recommandation fournit l'un d'eux portent un « ! ». Un clic sur un champ déplie le classement de toutes les cultures avec note, bonus et autonomie, suivi d'une projection sur plusieurs saisons. « [ réduire ] » le referme. Une recommandation affichée reste en place jusqu'à ce que le champ soit semé ou récolté - elle ne bouge pas au gré des stocks. Pour semer autre chose, cliquez sur la culture dans la liste dépliée : elle apparaît alors comme votre choix (bleu clair, avec un > dans la ligne du champ) et le mod planifie avec elle. Une fois semé, l'affaire est close et il reprend sa propre suggestion. Quand une suggestion change, la raison apparaît dans la même liste : plus besoin de deviner pourquoi autre chose s'y trouve.</fr>
+            <en>One row per own field: area, current crop (or worked/fallow), soil health with trend arrow, the recommended next crop and its rotation bonus. The line above the list names the products running low with their range (red below 1.5 months); fields whose recommendation delivers one of them carry a "!". Click a field to expand the ranking of all crops with score, bonus and range, followed by an outlook over several seasons. Click "[ collapse ]" to close it. A recommendation, once shown, stays until the field is sown or harvested - it does not drift along with the storage levels. If you want to grow something else, click that crop in the expanded list: it then shows as your choice (light blue, with a > in the field row) and the mod plans with it. Once sown, the matter is settled and it goes back to its own suggestion. When a suggestion changes, the reason is shown in the same list, so you never have to guess why something else is standing there. With seasonal growth, crops that cannot be sown in the current month stand further down with the month from which they can be sown. Without it every crop can be sown at any time.</en>
+            <de>Eine Zeile je eigenem Feld: Fläche, aktuelle Frucht (oder bearbeitet/brach), Bodengesundheit mit Trendpfeil, die empfohlene nächste Frucht und ihr Fruchtfolge-Bonus. Die Zeile über der Liste nennt die Produkte, die zur Neige gehen, mit ihrer Reichweite (rot unter 1,5 Monaten); Felder, deren Empfehlung eines davon liefert, tragen ein „!“. Ein Klick auf ein Feld klappt die Rangliste aller Früchte mit Bewertung, Bonus und Reichweite auf, darunter ein Weitblick über mehrere Saisons. „[ zuklappen ]“ schließt sie wieder. Eine einmal gezeigte Empfehlung bleibt stehen, bis auf dem Feld bestellt oder geerntet wird - sie wandert nicht mit dem Lagerbestand mit. Willst du etwas anderes anbauen, klick in der aufgeklappten Liste auf die Frucht: sie steht dann als deine Wahl da (hellblau, mit einem > in der Feldzeile) und der Mod plant mit ihr weiter. Nach der Aussaat ist die Sache erledigt und er empfiehlt wieder selbst. Wechselt ein Vorschlag, steht der Grund dafür in derselben Liste - so musst du nicht raten, warum da plötzlich etwas anderes steht. Mit Jahreszeiten stehen Früchte, die im aktuellen Monat nicht gesät werden können, weiter unten mit dem Monat, ab dem sie säbar sind. Ohne Jahreszeiten ist jede Frucht jederzeit säbar.</de>
+            <fr>Une ligne par champ possédé : surface, culture actuelle (ou travaillé/en jachère), santé du sol avec flèche de tendance, la culture suivante conseillée et son bonus de rotation. La ligne au-dessus de la liste indique les produits bientôt épuisés avec leur autonomie (rouge sous 1,5 mois) ; les champs dont la recommandation fournit l'un d'eux portent un « ! ». Un clic sur un champ déplie le classement de toutes les cultures avec note, bonus et autonomie, suivi d'une projection sur plusieurs saisons. « [ réduire ] » le referme. Une recommandation affichée reste en place jusqu'à ce que le champ soit semé ou récolté - elle ne bouge pas au gré des stocks. Pour semer autre chose, cliquez sur la culture dans la liste dépliée : elle apparaît alors comme votre choix (bleu clair, avec un > dans la ligne du champ) et le mod planifie avec elle. Une fois semé, l'affaire est close et il reprend sa propre suggestion. Quand une suggestion change, la raison apparaît dans la même liste : plus besoin de deviner pourquoi autre chose s'y trouve. Avec les saisons, les cultures qui ne peuvent pas être semées ce mois-ci figurent plus bas avec le mois à partir duquel le semis est possible. Sans les saisons, chaque culture peut être semée à tout moment.</fr>
         </text>
         <text name="fa_help_p1_storage_t">
             <en>Storage</en>
@@ -1387,9 +1283,9 @@ Les données des cultures sont lues depuis la carte chargée, les cultures propr
             <fr>Tâches</fr>
         </text>
         <text name="fa_help_p4_intro">
-            <en>The Tasks area is the farm's to-do list. When you open it, the mod checks fields, animals, storage, productions and machines and lists what needs doing now - sorted into URGENT (red), SOON (yellow) and NOTES (blue). Each row shows the task, a value (area, fill level, range), a detail and the status.</en>
-            <de>Der Bereich Aufgaben ist der Aufgabenzettel des Hofes. Beim Öffnen prüft die Mod Felder, Tiere, Lager, Produktionen und Maschinen und listet, was jetzt zu tun ist - sortiert nach DRINGEND (rot), BALD (gelb) und HINWEISE (blau). Jede Zeile zeigt die Aufgabe, einen Wert (Fläche, Füllstand, Reichweite), ein Detail und den Status.</de>
-            <fr>La rubrique Tâches est la liste des choses à faire de la ferme. À l'ouverture, le mod contrôle champs, animaux, stockage, productions et machines et liste ce qu'il faut faire maintenant - classé en URGENT (rouge), BIENTÔT (jaune) et À NOTER (bleu). Chaque ligne indique la tâche, une valeur (surface, niveau, autonomie), un détail et le statut.</fr>
+            <en>The Tasks area is the farm's to-do list. The mod checks fields, animals, storage, productions and machines and lists what needs doing now - sorted into URGENT (red), SOON (yellow) and NOTES (blue). Each row shows the task, a value (area, fill level, range), a detail and the status.</en>
+            <de>Der Bereich Aufgaben ist der Aufgabenzettel des Hofes. Die Mod prüft Felder, Tiere, Lager, Produktionen und Maschinen und listet, was jetzt zu tun ist - sortiert nach DRINGEND (rot), BALD (gelb) und HINWEISE (blau). Jede Zeile zeigt die Aufgabe, einen Wert (Fläche, Füllstand, Reichweite), ein Detail und den Status.</de>
+            <fr>La rubrique Tâches est la liste des choses à faire de la ferme. Le mod contrôle champs, animaux, stockage, productions et machines et liste ce qu'il faut faire maintenant - classé en URGENT (rouge), BIENTÔT (jaune) et À NOTER (bleu). Chaque ligne indique la tâche, une valeur (surface, niveau, autonomie), un détail et le statut.</fr>
         </text>
         <text name="fa_help_p4_fields_t">
             <en>Field tasks</en>
@@ -1397,9 +1293,9 @@ Les données des cultures sont lues depuis la carte chargée, les cultures propr
             <fr>Travaux des champs</fr>
         </text>
         <text name="fa_help_p4_fields">
-            <en>Field work is grouped per field in the order you really do it: mulch stubble, plowing, cultivating, liming, fertilizing, sowing - and while the crop grows weed control, rolling, fertilizing. Harvest and a withered crop always come first. One line per field shows the whole sequence and the crop to be sown; clicking that line opens the single steps with their values and "step 2 of 3". Each field is measured at five points; a step appears when at least two of them are affected. A step never blocks a later one: the steps are derived from the field itself every time, so whatever you skip is simply gone, and what is still missing stays. With Precision Farming the fertilizing step compares the nitrogen in the ground with the need of the crop and only reports a real shortfall; liming keeps using the lime counter of the game. Weeds, rolling, fertilizing, liming and plowing can be switched off in the settings. Fields with soil health below 35 % get a hint to grow a legume or grass next.</en>
-            <de>Feldarbeiten stehen je Feld in der Reihenfolge, in der man sie wirklich macht: Stoppel häckseln, pflügen, grubbern, kalken, düngen, bestellen - und während des Wachstums Unkraut, walzen, düngen. Erntereife und verdorrte Bestände stehen immer vorn. Eine Zeile je Feld zeigt die ganze Folge und die Frucht, die gesät werden soll; ein Klick auf diese Zeile öffnet die einzelnen Schritte mit ihren Werten und "Schritt 2 von 3". Jedes Feld wird an fünf Punkten gemessen; ein Schritt erscheint, wenn mindestens zwei davon betroffen sind. Ein Schritt blockiert nie einen späteren: Die Schritte werden jedes Mal neu aus dem Feld abgeleitet, Übersprungenes ist damit einfach weg, und was weiter fehlt, bleibt stehen. Mit Precision Farming vergleicht der Dünge-Schritt den Stickstoff im Boden mit dem Bedarf der Frucht und meldet nur einen echten Mangel; der Kalk läuft weiter über den Kalkzähler des Spiels. Unkraut, Walzen, Düngen, Kalken und Pflügen lassen sich in den Einstellungen abschalten. Felder mit Bodengesundheit unter 35 % bekommen den Hinweis, als Nächstes Leguminose oder Gras anzubauen.</de>
-            <fr>Les travaux aux champs sont regroupés par champ dans l'ordre réel : broyer le chaume, labourer, déchaumer, chauler, fertiliser, semer - et pendant la croissance désherber, rouler, fertiliser. La récolte et une culture flétrie passent toujours en premier. Une ligne par champ montre toute la suite et la culture à semer ; un clic sur cette ligne ouvre les étapes avec leurs valeurs et "étape 2 sur 3". Chaque champ est mesuré en cinq points ; une étape apparaît dès que deux d'entre eux sont concernés. Une étape n'en bloque jamais une suivante : les étapes sont déduites du champ à chaque fois, ce que vous sautez disparaît donc, et ce qui manque encore reste. Avec Precision Farming, l'étape de fertilisation compare l'azote du sol au besoin de la culture et ne signale qu'un vrai manque ; le chaulage utilise toujours le compteur de chaux du jeu. Désherbage, roulage, fertilisation, chaulage et labour peuvent être désactivés dans les réglages. Les champs dont la santé du sol est sous 35 % reçoivent le conseil de semer ensuite une légumineuse ou de l'herbe.</fr>
+            <en>Field work is grouped per field in the order you really do it: mulch stubble, plowing, cultivating, liming, fertilizing, sowing - and while the crop grows weed control, rolling, fertilizing. Harvest and a withered crop always come first. One line per field shows the whole sequence and the crop to be sown; clicking that line opens the single steps with their values and "step 2 of 3". Each field is measured at 25 to 50 points, depending on its size; a step appears when at least 40 % of them are affected and stays until less than 20 % are left. A step never blocks a later one: the steps are derived from the field itself every time, so whatever you skip is simply gone, and what is still missing stays. With Precision Farming the fertilizing step compares the nitrogen in the ground with the need of the crop and only reports a real shortfall; liming keeps using the lime counter of the game. Weeds, rolling, fertilizing, liming and plowing can be switched off in the settings. Fields with soil health below 35 % get a hint to grow a legume or grass next.</en>
+            <de>Feldarbeiten stehen je Feld in der Reihenfolge, in der man sie wirklich macht: Stoppel häckseln, pflügen, grubbern, kalken, düngen, bestellen - und während des Wachstums Unkraut, walzen, düngen. Erntereife und verdorrte Bestände stehen immer vorn. Eine Zeile je Feld zeigt die ganze Folge und die Frucht, die gesät werden soll; ein Klick auf diese Zeile öffnet die einzelnen Schritte mit ihren Werten und "Schritt 2 von 3". Jedes Feld wird je nach Größe an 25 bis 50 Punkten gemessen; ein Schritt erscheint, wenn mindestens 40 % davon betroffen sind, und bleibt, bis es weniger als 20 % sind. Ein Schritt blockiert nie einen späteren: Die Schritte werden jedes Mal neu aus dem Feld abgeleitet, Übersprungenes ist damit einfach weg, und was weiter fehlt, bleibt stehen. Mit Precision Farming vergleicht der Dünge-Schritt den Stickstoff im Boden mit dem Bedarf der Frucht und meldet nur einen echten Mangel; der Kalk läuft weiter über den Kalkzähler des Spiels. Unkraut, Walzen, Düngen, Kalken und Pflügen lassen sich in den Einstellungen abschalten. Felder mit Bodengesundheit unter 35 % bekommen den Hinweis, als Nächstes Leguminose oder Gras anzubauen.</de>
+            <fr>Les travaux aux champs sont regroupés par champ dans l'ordre réel : broyer le chaume, labourer, déchaumer, chauler, fertiliser, semer - et pendant la croissance désherber, rouler, fertiliser. La récolte et une culture flétrie passent toujours en premier. Une ligne par champ montre toute la suite et la culture à semer ; un clic sur cette ligne ouvre les étapes avec leurs valeurs et "étape 2 sur 3". Chaque champ est mesuré en 25 à 50 points selon sa taille ; une étape apparaît dès que 40 % d'entre eux sont concernés et reste jusqu'à ce qu'il y en ait moins de 20 %. Une étape n'en bloque jamais une suivante : les étapes sont déduites du champ à chaque fois, ce que vous sautez disparaît donc, et ce qui manque encore reste. Avec Precision Farming, l'étape de fertilisation compare l'azote du sol au besoin de la culture et ne signale qu'un vrai manque ; le chaulage utilise toujours le compteur de chaux du jeu. Désherbage, roulage, fertilisation, chaulage et labour peuvent être désactivés dans les réglages. Les champs dont la santé du sol est sous 35 % reçoivent le conseil de semer ensuite une légumineuse ou de l'herbe.</fr>
         </text>
         <text name="fa_help_p4_farm_t">
             <en>Animals, storage and production</en>
@@ -1537,9 +1433,9 @@ Les données des cultures sont lues depuis la carte chargée, les cultures propr
             <fr>plein, tous utiles</fr>
         </text>
         <text name="fa_stall_open">
-            <en>open ›</en>
-            <de>öffnen ›</de>
-            <fr>ouvrir ›</fr>
+            <en>open</en>
+            <de>öffnen</de>
+            <fr>ouvrir</fr>
         </text>
         <text name="fa_unit_mo_short">
             <en>mo.</en>
@@ -1711,36 +1607,173 @@ Les données des cultures sont lues depuis la carte chargée, les cultures propr
             <de>alle Tiere gebraucht, Stall erweitern</de>
             <fr>tous les animaux sont utiles, agrandir l'étable</fr>
         </text>
+        <text name="fa_sow_from">
+            <en>sowable from %s</en>
+            <de>säbar ab %s</de>
+            <fr>semis possible dès %s</fr>
+        </text>
     </l10n>
 
+    <helpLines>
+        <category title="$l10n_fa_help_cat">
 
+            <page title="$l10n_fa_help_p1_title" iconSliceId="farmingBasics_map">
+                <paragraph>
+                    <text text="$l10n_fa_help_p1_intro" />
+                </paragraph>
+                <paragraph>
+                    <title text="$l10n_fa_help_p1_open_t" />
+                    <text text="$l10n_fa_help_p1_open" />
+                </paragraph>
+                <paragraph>
+                    <title text="$l10n_fa_help_p1_tabs_t" />
+                    <text text="$l10n_fa_help_p1_tabs" />
+                </paragraph>
+                <paragraph>
+                    <title text="$l10n_fa_help_p1_fields_t" />
+                    <text text="$l10n_fa_help_p1_fields" />
+                </paragraph>
+                <paragraph>
+                    <title text="$l10n_fa_help_p1_storage_t" />
+                    <text text="$l10n_fa_help_p1_storage" />
+                </paragraph>
+                <paragraph>
+                    <title text="$l10n_fa_help_p1_animals_t" />
+                    <text text="$l10n_fa_help_p1_animals" />
+                </paragraph>
+                <paragraph>
+                    <title text="$l10n_fa_help_p1_finance_t" />
+                    <text text="$l10n_fa_help_p1_finance" />
+                </paragraph>
+            </page>
+
+            <page title="$l10n_fa_help_p4_title" iconSliceId="firstSteps_contracts">
+                <paragraph>
+                    <text text="$l10n_fa_help_p4_intro" />
+                </paragraph>
+                <paragraph>
+                    <title text="$l10n_fa_help_p4_fields_t" />
+                    <text text="$l10n_fa_help_p4_fields" />
+                </paragraph>
+                <paragraph>
+                    <title text="$l10n_fa_help_p4_farm_t" />
+                    <text text="$l10n_fa_help_p4_farm" />
+                </paragraph>
+                <paragraph>
+                    <title text="$l10n_fa_help_p4_machines_t" />
+                    <text text="$l10n_fa_help_p4_machines" />
+                </paragraph>
+                <paragraph>
+                    <title text="$l10n_fa_help_p4_plan_t" />
+                    <text text="$l10n_fa_help_p4_plan" />
+                </paragraph>
+                <paragraph>
+                    <title text="$l10n_fa_help_p4_use_t" />
+                    <text text="$l10n_fa_help_p4_use" />
+                </paragraph>
+                <paragraph>
+                    <title text="$l10n_fa_help_p4_mp_t" />
+                    <text text="$l10n_fa_help_p4_mp" />
+                </paragraph>
+            </page>
+
+            <page title="$l10n_fa_help_p5_title" iconSliceId="crops_grainCrops">
+                <paragraph>
+                    <text text="$l10n_fa_help_p1_crops" />
+                </paragraph>
+            </page>
+
+            <page title="$l10n_fa_help_p2_title" iconSliceId="icon_yieldBoost">
+                <paragraph>
+                    <text text="$l10n_fa_help_p2_intro" />
+                </paragraph>
+                <paragraph>
+                    <title text="$l10n_fa_help_p2_sow_t" />
+                    <text text="$l10n_fa_help_p2_sow" />
+                </paragraph>
+                <paragraph>
+                    <title text="$l10n_fa_help_p2_yield_t" />
+                    <text text="$l10n_fa_help_p2_yield" />
+                </paragraph>
+            </page>
+
+            <page title="$l10n_fa_help_p3_title" iconSliceId="basicEconomy_productionChains">
+                <paragraph>
+                    <text text="$l10n_fa_help_p3_intro" />
+                </paragraph>
+                <paragraph>
+                    <title text="$l10n_fa_help_p3_preset_t" />
+                    <text text="$l10n_fa_help_p3_preset" />
+                </paragraph>
+                <paragraph>
+                    <title text="$l10n_fa_help_p3_mp_t" />
+                    <text text="$l10n_fa_help_p3_mp" />
+                </paragraph>
+            </page>
+
+        </category>
+    </helpLines>
 
     <extraSourceFiles>
-        <sourceFile filename="scripts/FarmOverviewHelp.lua"/>
+        <sourceFile filename="scripts/ModEnvironment.lua"/>
+        <sourceFile filename="scripts/EventGuard.lua"/>
+        <sourceFile filename="scripts/TextChunks.lua"/>
+        <sourceFile filename="scripts/OverviewFormat.lua"/>
         <sourceFile filename="scripts/CropRotationData.lua"/>
+        <sourceFile filename="scripts/MapCrops.lua"/>
+        <sourceFile filename="scripts/SowingCalendar.lua"/>
         <sourceFile filename="scripts/FieldAnalyzer.lua"/>
-        <sourceFile filename="scripts/BodengesundheitSyncEvent.lua"/>
-        <sourceFile filename="scripts/BodengesundheitRequestEvent.lua"/>
-        <sourceFile filename="scripts/BodengesundheitCfgEvent.lua"/>
+        <sourceFile filename="scripts/FruitMemory.lua"/>
+        <sourceFile filename="scripts/FieldSampler.lua"/>
+        <sourceFile filename="scripts/CropPlan.lua"/>
+        <sourceFile filename="scripts/SoilSettings.lua"/>
+        <sourceFile filename="scripts/SoilHealth.lua"/>
+        <sourceFile filename="scripts/SoilStorage.lua"/>
+        <sourceFile filename="scripts/FieldLedger.lua"/>
+        <sourceFile filename="scripts/MachineHooks.lua"/>
+        <sourceFile filename="scripts/StoredObjects.lua"/>
+        <sourceFile filename="scripts/StorageAnalyzer.lua"/>
+        <sourceFile filename="scripts/MarketAnalyzer.lua"/>
+        <sourceFile filename="scripts/ProductionAnalyzer.lua"/>
+        <sourceFile filename="scripts/AnimalBreeds.lua"/>
+        <sourceFile filename="scripts/AnimalSalePlan.lua"/>
+        <sourceFile filename="scripts/AnimalTexts.lua"/>
+        <sourceFile filename="scripts/AnimalAnalyzer.lua"/>
+        <sourceFile filename="scripts/FeedAnalyzer.lua"/>
+        <sourceFile filename="scripts/RecommendationEngine.lua"/>
+        <sourceFile filename="scripts/ForesightPlanner.lua"/>
+        <sourceFile filename="scripts/TaskKeys.lua"/>
+        <sourceFile filename="scripts/TaskState.lua"/>
+        <sourceFile filename="scripts/TaskList.lua"/>
+        <sourceFile filename="scripts/TaskAnalyzer.lua"/>
+        <sourceFile filename="scripts/FieldTasks.lua"/>
+        <sourceFile filename="scripts/AnimalTasks.lua"/>
+        <sourceFile filename="scripts/SupplyTasks.lua"/>
+        <sourceFile filename="scripts/CropAreaTasks.lua"/>
+        <sourceFile filename="scripts/StorageTasks.lua"/>
+        <sourceFile filename="scripts/VehicleTasks.lua"/>
+        <sourceFile filename="scripts/FarmCalculation.lua"/>
+        <sourceFile filename="scripts/FarmSync.lua"/>
+        <sourceFile filename="scripts/SoilSettingsEvent.lua"/>
+        <sourceFile filename="scripts/SoilSyncEvent.lua"/>
         <sourceFile filename="scripts/CropSelectionEvent.lua"/>
         <sourceFile filename="scripts/FruitMemoryEvent.lua"/>
         <sourceFile filename="scripts/TopCropEvent.lua"/>
         <sourceFile filename="scripts/PlanCropEvent.lua"/>
-        <sourceFile filename="scripts/Bodengesundheit.lua"/>
-        <sourceFile filename="scripts/StorageAnalyzer.lua"/>
-        <sourceFile filename="scripts/AnimalSalePlan.lua"/>
-        <sourceFile filename="scripts/AnimalAnalyzer.lua"/>
-        <sourceFile filename="scripts/ProductionAnalyzer.lua"/>
-        <sourceFile filename="scripts/RecommendationEngine.lua"/>
-        <sourceFile filename="scripts/ForesightPlanner.lua"/>
-        <sourceFile filename="scripts/FruchtfolgeAdvisor.lua"/>
-        <sourceFile filename="scripts/FruchtfolgeAdvisorDialog.lua"/>
-        <sourceFile filename="scripts/TaskState.lua"/>
         <sourceFile filename="scripts/TaskStateEvent.lua"/>
-        <sourceFile filename="scripts/TaskAnalyzer.lua"/>
-        <sourceFile filename="scripts/FinanceBridge.lua"/>
         <sourceFile filename="scripts/YieldBridge.lua"/>
-        <sourceFile filename="scripts/FieldLedger.lua"/>
+        <sourceFile filename="scripts/FinanceBridge.lua"/>
+        <sourceFile filename="scripts/TaskRows.lua"/>
+        <sourceFile filename="scripts/FieldRows.lua"/>
+        <sourceFile filename="scripts/StorageRows.lua"/>
+        <sourceFile filename="scripts/AnimalRows.lua"/>
+        <sourceFile filename="scripts/ProductionRows.lua"/>
+        <sourceFile filename="scripts/CropRows.lua"/>
+        <sourceFile filename="scripts/OverviewSettings.lua"/>
+        <sourceFile filename="scripts/OverviewConsole.lua"/>
+        <sourceFile filename="scripts/FruchtfolgeAdvisor.lua"/>
+        <sourceFile filename="scripts/OverviewSettingsPanel.lua"/>
         <sourceFile filename="scripts/FarmOverviewPage.lua"/>
+        <sourceFile filename="scripts/OverviewMenu.lua"/>
     </extraSourceFiles>
 </modDesc>

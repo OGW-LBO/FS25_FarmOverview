@@ -1,262 +1,300 @@
+-- Decides for each barn which animals should be sold, kept or bought.
+
 AnimalSalePlan = {}
 
-AnimalSalePlan.LEISTUNG_REST = 0.7
-AnimalSalePlan.LEISTUNG_AUS  = 0.2
-AnimalSalePlan.ZUCHT_ANTEIL  = 0.1
-AnimalSalePlan.FREI_ANTEIL   = 0.1
+--- Shares of the best output below which an animal is replaced, or sold at once.
+AnimalSalePlan.LOW_OUTPUT = 0.7
+AnimalSalePlan.WORN_OUT_OUTPUT = 0.2
 
-local RANG = { platz = 1, maennchen = 2, leistung = 3, drueber = 4, fenster = 5 }
+--- Shares of the places that are kept for breeding, or have to be free before animals are bought.
+AnimalSalePlan.BREEDING_SHARE = 0.1
+AnimalSalePlan.FREE_SHARE = 0.1
 
-local function frei(g)
-    return (g.num or 0) - (g.verkaufen or 0) - (g.schutz or 0)
+--- Reasons to sell, the most important one first.
+AnimalSalePlan.SELL_SPACE = 1
+AnimalSalePlan.SELL_MALE = 2
+AnimalSalePlan.SELL_OUTPUT = 3
+AnimalSalePlan.SELL_PAST_BEST_PRICE = 4
+AnimalSalePlan.SELL_BEST_PRICE = 5
+
+AnimalSalePlan.KEEP_OUTPUT = 1
+AnimalSalePlan.KEEP_OFFSPRING = 2
+AnimalSalePlan.KEEP_BREEDING = 3
+AnimalSalePlan.KEEP_SPARE_BREEDER = 4
+AnimalSalePlan.KEEP_YOUNG_BREEDER = 5
+AnimalSalePlan.KEEP_PREGNANT = 6
+AnimalSalePlan.KEEP_GROWING = 7
+AnimalSalePlan.KEEP_UNTIL_REPLACED = 8
+AnimalSalePlan.KEEP_HORSE = 9
+
+AnimalSalePlan.BUY_MALE = 1
+AnimalSalePlan.BUY_REPLACEMENT = 2
+AnimalSalePlan.BUY_FREE_PLACES = 3
+
+--- Animals kept for these reasons are sold first when a barn is overcrowded.
+AnimalSalePlan.IS_SOLD_FOR_SPACE = {
+    [AnimalSalePlan.KEEP_GROWING] = true,
+    [AnimalSalePlan.KEEP_OUTPUT] = true,
+    [AnimalSalePlan.KEEP_OFFSPRING] = true,
+    [AnimalSalePlan.KEEP_HORSE] = true,
+}
+
+local function getNumUndecided(group)
+    return group.count - group.numToSell - group.numReserved
 end
 
-local function verkaufe(plan, g, anzahl, grund, auchGeschuetzt)
-    local rest = (g.num or 0) - (g.verkaufen or 0)
-    if not auchGeschuetzt then
-        rest = rest - (g.schutz or 0)
-    end
-    anzahl = math.min(math.floor(anzahl), rest)
-    if anzahl <= 0 then
+local function sell(plan, group, count, reason, includeReserved)
+    local numAvailable = includeReserved and group.count - group.numToSell or getNumUndecided(group)
+    count = math.min(math.floor(count), numAvailable)
+    if count <= 0 then
         return 0
     end
-    g.verkaufen = (g.verkaufen or 0) + anzahl
-    g.schutz = math.min(g.schutz or 0, (g.num or 0) - g.verkaufen)
-    if g.grund == nil or RANG[grund] < RANG[g.grund] then
-        g.grund = grund
-    end
-    if plan.haupt == nil or RANG[grund] < RANG[plan.haupt] then
-        plan.haupt = grund
-    end
-    plan.verkaufen = plan.verkaufen + anzahl
-    if g.wert ~= nil then
-        plan.wert = plan.wert + g.wert * anzahl
-    end
-    return anzahl
+
+    group.numToSell = group.numToSell + count
+    group.numReserved = math.min(group.numReserved, group.count - group.numToSell)
+    group.sellReason = math.min(group.sellReason or reason, reason)
+    plan.mainReason = math.min(plan.mainReason or reason, reason)
+    plan.numToSell = plan.numToSell + count
+    plan.value = plan.value + (group.value or 0) * count
+    return count
 end
 
-local function schuetze(g, anzahl, grund)
-    anzahl = math.min(anzahl, (g.num or 0) - (g.verkaufen or 0) - (g.schutz or 0))
-    if anzahl <= 0 then
+local function reserve(group, count, reason)
+    count = math.min(count, getNumUndecided(group))
+    if count <= 0 then
         return 0
     end
-    g.schutz = (g.schutz or 0) + anzahl
-    if g.behalten == nil then
-        g.behalten = grund
-    end
-    return anzahl
+    group.numReserved = group.numReserved + count
+    group.keepReason = group.keepReason or reason
+    return count
 end
 
-local function kopie(liste)
-    local neu = {}
-    for i, v in ipairs(liste) do
-        neu[i] = v
-    end
-    return neu
+local function getOutputShare(group)
+    return group.maxOutput > 0 and group.output / group.maxOutput or 0
 end
 
-local function nachAlter(liste, aufsteigend)
-    table.sort(liste, function(a, b)
-        if aufsteigend then
-            return (a.age or 0) < (b.age or 0)
+local function getSorted(groups, isBefore)
+    local sorted = {}
+    for _, group in ipairs(groups) do
+        table.insert(sorted, group)
+    end
+    table.sort(sorted, isBefore)
+    return sorted
+end
+
+local function getYoungestFirst(groups)
+    return getSorted(groups, function(a, b) return a.age < b.age end)
+end
+
+local function getOldestFirst(groups)
+    return getSorted(groups, function(a, b) return a.age > b.age end)
+end
+
+local function getLowestOutputFirst(groups)
+    return getSorted(groups, function(a, b) return getOutputShare(a) < getOutputShare(b) end)
+end
+
+--- Splits the animals into males, producing animals and animals that are kept for their meat.
+local function splitGroups(groups)
+    local males, producers, fattened = {}, {}, {}
+    local maleSubTypeIndex = nil
+    for _, group in ipairs(groups) do
+        if group.isMale then
+            table.insert(males, group)
+        else
+            maleSubTypeIndex = group.maleSubTypeIndex or maleSubTypeIndex
+            table.insert(group.maxOutput > 0 and producers or fattened, group)
         end
-        return (a.age or 0) > (b.age or 0)
-    end)
-    return liste
-end
-
-local function anteil(g)
-    if (g.leistungMax or 0) <= 0 then
-        return nil
     end
-    return (g.leistung or 0) / g.leistungMax
+    return males, producers, fattened, maleSubTypeIndex
 end
 
-local function laesstNach(g)
-    local a = anteil(g)
-    return a ~= nil and (g.age or 0) > (g.leistungAlter or 0) and a < AnimalSalePlan.LEISTUNG_REST
-end
-
-function AnimalSalePlan.planen(hub)
-    local plan = { verkaufen = 0, wert = 0, nachkauf = {}, haupt = nil }
-    hub.plan = plan
-
-    local gruppen = hub.gruppen or {}
-    for _, g in ipairs(gruppen) do
-        g.verkaufen, g.schutz, g.grund, g.behalten = 0, 0, nil, nil
+--- Keeps the youngest adult male for breeding and young males as replacement.
+local function reserveMales(males)
+    local adults, young = {}, {}
+    for _, group in ipairs(males) do
+        table.insert(group.canBreed and adults or young, group)
     end
-    if #gruppen == 0 then
+
+    local numMissing = 2
+    local youngestAdult = getYoungestFirst(adults)[1]
+    if youngestAdult ~= nil then
+        numMissing = numMissing - reserve(youngestAdult, 1, AnimalSalePlan.KEEP_BREEDING)
+    end
+    for _, group in ipairs(getOldestFirst(young)) do
+        while numMissing > 0 and getNumUndecided(group) > 0 do
+            local reason = AnimalSalePlan.KEEP_SPARE_BREEDER
+            if numMissing == 2 then
+                reason = AnimalSalePlan.KEEP_YOUNG_BREEDER
+            end
+            numMissing = numMissing - reserve(group, 1, reason)
+        end
+    end
+end
+
+local function planMales(plan, males, producers, fattened, maleSubTypeIndex)
+    if maleSubTypeIndex ~= nil then
+        reserveMales(males)
+        if #males == 0 then
+            table.insert(plan.purchases,
+                { subTypeIndex = maleSubTypeIndex, count = 1, reason = AnimalSalePlan.BUY_MALE })
+        end
+    end
+
+    for _, group in ipairs(males) do
+        if maleSubTypeIndex ~= nil and #producers > 0 then
+            sell(plan, group, getNumUndecided(group), AnimalSalePlan.SELL_MALE)
+        else
+            table.insert(fattened, group)
+        end
+    end
+end
+
+--- Replaces animals with falling output as soon as offspring is available.
+--- Returns the number of young animals that are not needed as replacement.
+local function planProducers(plan, producers)
+    local numOffspring, declining = 0, {}
+    for _, group in ipairs(producers) do
+        local hasLowOutput = getOutputShare(group) < AnimalSalePlan.LOW_OUTPUT
+        if hasLowOutput and group.age > group.maxOutputAge then
+            table.insert(declining, group)
+        elseif hasLowOutput and group.age < group.maxOutputAge then
+            numOffspring = numOffspring + group.count
+            reserve(group, group.count, AnimalSalePlan.KEEP_OFFSPRING)
+        else
+            reserve(group, group.count, AnimalSalePlan.KEEP_OUTPUT)
+        end
+    end
+
+    for _, group in ipairs(getLowestOutputFirst(declining)) do
+        if getOutputShare(group) < AnimalSalePlan.WORN_OUT_OUTPUT then
+            sell(plan, group, group.count, AnimalSalePlan.SELL_OUTPUT)
+        else
+            local numSold = sell(plan, group, numOffspring, AnimalSalePlan.SELL_OUTPUT)
+            numOffspring = numOffspring - numSold
+            local numRemaining = group.count - numSold
+            if numRemaining > 0 then
+                reserve(group, numRemaining, AnimalSalePlan.KEEP_UNTIL_REPLACED)
+                table.insert(plan.purchases, { subTypeIndex = group.subTypeIndex, count = numRemaining,
+                    reason = AnimalSalePlan.BUY_REPLACEMENT })
+            end
+        end
+    end
+    return numOffspring
+end
+
+--- Keeps enough mothers, but none that are older than the age with the best price.
+local function reserveMothers(fattened, maxCount)
+    local numWanted = math.max(1, math.ceil(maxCount * AnimalSalePlan.BREEDING_SHARE))
+    local numBreeding, mothers = 0, {}
+    for _, group in ipairs(fattened) do
+        if not group.isMale and group.isPregnant then
+            numBreeding = numBreeding + reserve(group, group.count, AnimalSalePlan.KEEP_PREGNANT)
+        elseif not group.isMale and group.canBreed then
+            table.insert(mothers, group)
+        end
+    end
+    for _, group in ipairs(getYoungestFirst(mothers)) do
+        local phase = AnimalBreeds.getSalePhase(group.age, group.bestSaleAge)
+        if numBreeding < numWanted and phase ~= AnimalBreeds.PHASE_PAST then
+            numBreeding = numBreeding + reserve(group, numWanted - numBreeding, AnimalSalePlan.KEEP_BREEDING)
+        end
+    end
+end
+
+--- Sells animals without output close to the age with the best price.
+local function planFattened(plan, fattened, maxCount)
+    reserveMothers(fattened, maxCount)
+    for _, group in ipairs(fattened) do
+        local phase = AnimalBreeds.getSalePhase(group.age, group.bestSaleAge)
+        if phase == AnimalBreeds.PHASE_PAST then
+            sell(plan, group, getNumUndecided(group), AnimalSalePlan.SELL_PAST_BEST_PRICE)
+        elseif phase == AnimalBreeds.PHASE_WINDOW then
+            sell(plan, group, getNumUndecided(group), AnimalSalePlan.SELL_BEST_PRICE)
+        else
+            reserve(group, getNumUndecided(group), AnimalSalePlan.KEEP_GROWING)
+        end
+    end
+end
+
+local function sellForSpace(plan, group, count, isFirstRound)
+    local numSold = 0
+    if isFirstRound then
+        numSold = sell(plan, group, count, AnimalSalePlan.SELL_SPACE)
+        if numSold > 0 or not AnimalSalePlan.IS_SOLD_FOR_SPACE[group.keepReason] then
+            return numSold
+        end
+    end
+    return sell(plan, group, count, AnimalSalePlan.SELL_SPACE, true)
+end
+
+--- Sells the least valuable animals of an overcrowded barn, breeding animals only in the second round.
+local function planSpace(plan, husbandry, lists)
+    if husbandry.maxCount <= 0 then
+        return
+    end
+    local numTooMany = husbandry.count - husbandry.maxCount - plan.numToSell
+    for round = 1, 2 do
+        for _, groups in ipairs(lists) do
+            for _, group in ipairs(groups) do
+                if numTooMany > 0 then
+                    numTooMany = numTooMany - sellForSpace(plan, group, numTooMany, round == 1)
+                end
+            end
+        end
+    end
+end
+
+--- Suggests to fill up a barn with producing animals if it will not fill up by itself.
+local function planFreePlaces(plan, husbandry, producers, numOffspring)
+    local numFree = husbandry.maxCount - husbandry.count + plan.numToSell
+    for _, purchase in ipairs(plan.purchases) do
+        numFree = numFree - purchase.count
+    end
+
+    local hasOffspring = numOffspring > 0
+    for _, group in ipairs(husbandry.groups) do
+        hasOffspring = hasOffspring or group.isPregnant
+    end
+    local numRequired = math.max(1, math.ceil(husbandry.maxCount * AnimalSalePlan.FREE_SHARE))
+    if hasOffspring or numFree < numRequired then
+        return
+    end
+
+    local largest = producers[1]
+    for _, group in ipairs(producers) do
+        if group.count > largest.count then
+            largest = group
+        end
+    end
+    table.insert(plan.purchases,
+        { subTypeIndex = largest.subTypeIndex, count = numFree, reason = AnimalSalePlan.BUY_FREE_PLACES })
+end
+
+--- Returns the plan of a barn and marks in each group how many animals should be sold and why.
+function AnimalSalePlan.create(husbandry)
+    local plan = { numToSell = 0, value = 0, purchases = {}, mainReason = nil }
+    local groups = husbandry.groups
+    for _, group in ipairs(groups) do
+        group.numToSell, group.numReserved = 0, 0
+        group.sellReason, group.keepReason = nil, nil
+    end
+
+    if husbandry.animalType == "HORSE" then
+        for _, group in ipairs(groups) do
+            reserve(group, group.count, AnimalSalePlan.KEEP_HORSE)
+        end
+        planSpace(plan, husbandry, { getOldestFirst(groups) })
         return plan
     end
 
-    local pferde = hub.animalType == "HORSE"
-    local maennchenIdx = nil
-    local maenner, leistung, mast = {}, {}, {}
-    for _, g in ipairs(gruppen) do
-        if not g.maennlich and g.maennchenIdx ~= nil then
-            maennchenIdx = g.maennchenIdx
-        end
-        if pferde then
-            schuetze(g, g.num or 0, "pferd")
-        elseif g.maennlich then
-            maenner[#maenner + 1] = g
-        elseif (g.leistungMax or 0) > 0 then
-            leistung[#leistung + 1] = g
-        else
-            mast[#mast + 1] = g
-        end
+    local males, producers, fattened, maleSubTypeIndex = splitGroups(groups)
+    planMales(plan, males, producers, fattened, maleSubTypeIndex)
+    local numOffspring = planProducers(plan, producers)
+    planFattened(plan, fattened, husbandry.maxCount)
+    planSpace(plan, husbandry, { getOldestFirst(males), getOldestFirst(fattened), getLowestOutputFirst(producers) })
+    if #producers > 0 and husbandry.maxCount > 0 then
+        planFreePlaces(plan, husbandry, producers, numOffspring)
     end
-    local leistungsStall = #leistung > 0
-
-    if maennchenIdx ~= nil then
-        local reif, jung = {}, {}
-        for _, g in ipairs(maenner) do
-            if g.zuchtreif then
-                reif[#reif + 1] = g
-            else
-                jung[#jung + 1] = g
-            end
-        end
-        nachAlter(reif, true)
-        nachAlter(jung, false)
-        local brauche = 2
-        if reif[1] ~= nil then
-            schuetze(reif[1], 1, "zucht")
-            brauche = 1
-        end
-        for _, g in ipairs(jung) do
-            while brauche > 0 and frei(g) > 0 do
-                local grund = (brauche == 2) and "zuchtJung" or "ersatz"
-                brauche = brauche - schuetze(g, 1, grund)
-            end
-        end
-        if #reif == 0 and #jung == 0 then
-            plan.nachkauf[#plan.nachkauf + 1] = { idx = maennchenIdx, num = 1, grund = "maennchen" }
-        end
-        for _, g in ipairs(maenner) do
-            if leistungsStall then
-                verkaufe(plan, g, frei(g), "maennchen")
-            else
-                mast[#mast + 1] = g
-            end
-        end
-    else
-        for _, g in ipairs(maenner) do
-            mast[#mast + 1] = g
-        end
-    end
-
-    local ersatz = 0
-    local nachlassend = {}
-    for _, g in ipairs(leistung) do
-        if laesstNach(g) then
-            nachlassend[#nachlassend + 1] = g
-        elseif (g.age or 0) < (g.leistungAlter or 0) and (anteil(g) or 0) < AnimalSalePlan.LEISTUNG_REST then
-            ersatz = ersatz + (g.num or 0)
-            schuetze(g, g.num or 0, "nachwuchs")
-        else
-            schuetze(g, g.num or 0, "leistung")
-        end
-    end
-    table.sort(nachlassend, function(a, b) return (anteil(a) or 0) < (anteil(b) or 0) end)
-    for _, g in ipairs(nachlassend) do
-        if (anteil(g) or 0) < AnimalSalePlan.LEISTUNG_AUS then
-            verkaufe(plan, g, g.num or 0, "leistung")
-        else
-            local weg = verkaufe(plan, g, math.min(g.num or 0, ersatz), "leistung")
-            ersatz = ersatz - weg
-            local bleibt = (g.num or 0) - weg
-            if bleibt > 0 then
-                schuetze(g, bleibt, "ersatzFehlt")
-                plan.nachkauf[#plan.nachkauf + 1] = { idx = g.subIndex, num = bleibt, grund = "ersatz" }
-            end
-        end
-    end
-
-    local zuchtZiel = math.max(1, math.ceil((hub.maxCount or 0) * AnimalSalePlan.ZUCHT_ANTEIL))
-    local zucht = 0
-    local muetter = {}
-    for _, g in ipairs(mast) do
-        if not g.maennlich and g.tragend then
-            zucht = zucht + schuetze(g, g.num or 0, "tragend")
-        elseif not g.maennlich and g.zuchtreif then
-            muetter[#muetter + 1] = g
-        end
-    end
-    nachAlter(muetter, true)
-    for _, g in ipairs(muetter) do
-        if zucht >= zuchtZiel then
-            break
-        end
-        if AnimalAnalyzer.verkaufsLage(g.age, g.peakAge) ~= "drueber" then
-            zucht = zucht + schuetze(g, zuchtZiel - zucht, "zucht")
-        end
-    end
-    for _, g in ipairs(mast) do
-        local lage = AnimalAnalyzer.verkaufsLage(g.age, g.peakAge)
-        if lage == "drueber" then
-            verkaufe(plan, g, frei(g), "drueber")
-        elseif lage == "fenster" then
-            verkaufe(plan, g, frei(g), "fenster")
-        else
-            schuetze(g, frei(g), "jung")
-        end
-    end
-
-    local ueber = (hub.count or 0) - (hub.maxCount or 0) - plan.verkaufen
-    if (hub.maxCount or 0) > 0 and ueber > 0 then
-        local reihen = { nachAlter(kopie(maenner), false), nachAlter(kopie(mast), false) }
-        local lst = kopie(leistung)
-        table.sort(lst, function(a, b) return (anteil(a) or 0) < (anteil(b) or 0) end)
-        reihen[#reihen + 1] = lst
-        if pferde then
-            reihen = { nachAlter(kopie(gruppen), false) }
-        end
-        for runde = 1, 2 do
-            for _, reihe in ipairs(reihen) do
-                for _, g in ipairs(reihe) do
-                    if ueber <= 0 then
-                        break
-                    end
-                    local n
-                    if runde == 1 then
-                        n = verkaufe(plan, g, math.min(ueber, frei(g)), "platz")
-                        if n == 0 and (g.behalten == "jung" or g.behalten == "leistung"
-                                or g.behalten == "nachwuchs" or g.behalten == "pferd") then
-                            n = verkaufe(plan, g, ueber, "platz", true)
-                        end
-                    else
-                        n = verkaufe(plan, g, ueber, "platz", true)
-                    end
-                    ueber = ueber - n
-                end
-            end
-        end
-    end
-
-    if leistungsStall and (hub.maxCount or 0) > 0 then
-        local platz = (hub.maxCount or 0) - ((hub.count or 0) - plan.verkaufen)
-        for _, k in ipairs(plan.nachkauf) do
-            platz = platz - (k.num or 0)
-        end
-        local kommt = ersatz
-        for _, g in ipairs(gruppen) do
-            if g.tragend then
-                kommt = kommt + (g.num or 0)
-            end
-        end
-        if kommt == 0 and platz >= math.max(1, math.ceil(hub.maxCount * AnimalSalePlan.FREI_ANTEIL)) then
-            local haeufig, meist = nil, 0
-            for _, g in ipairs(leistung) do
-                if (g.num or 0) > meist then
-                    haeufig, meist = g.subIndex, g.num or 0
-                end
-            end
-            if haeufig ~= nil then
-                plan.nachkauf[#plan.nachkauf + 1] = { idx = haeufig, num = platz, grund = "frei" }
-            end
-        end
-    end
-
     return plan
 end
