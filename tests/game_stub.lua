@@ -359,6 +359,7 @@ texts = {}
 g_i18n = {
     hasText = function(_, key) return texts[key] ~= nil end,
     getText = function(_, key) return texts[key] or ("Missing '" .. key .. "'") end,
+    formatMoney = function(_, v) return string.format("%d €", math.floor(v + 0.5)) end,
     formatNumber = function(_, v, precision) return string.format("%." .. (precision or 0) .. "f", v) end,
     formatPeriod = function(_, period) return ({ "March", "April", "May", "June", "July", "August", "September", "October",
         "November", "December", "January", "February" })[period or g_currentMission.environment.currentPeriod] end,

@@ -4,11 +4,12 @@ AnimalRows = {}
 
 AnimalRows.MAX_SALE_GROUPS = 6
 AnimalRows.INDENT = "      "
+AnimalRows.MAX_GROUP_NAME_LENGTH = 40
 
 local COLOR = OverviewFormat.COLOR
 local getText = OverviewFormat.getText
 local formatText = OverviewFormat.formatText
-local formatMoney = OverviewFormat.formatMoney
+local formatCurrency = OverviewFormat.formatCurrency
 local formatLiters = OverviewFormat.formatLiters
 
 --- These animals should be sold at once instead of when it suits.
@@ -27,6 +28,25 @@ local function getValue(groups)
     return value
 end
 
+--- The price per head as shown, so that count times price gives the shown sum.
+local function getPrice(group)
+    if group.value == nil then
+        return nil
+    end
+    return math.floor(group.value + 0.5)
+end
+
+local function getSaleValue(groups)
+    local value = 0
+    for _, group in ipairs(groups) do
+        local price = getPrice(group)
+        if price ~= nil and (group.numToSell or 0) > 0 then
+            value = value + price * group.numToSell
+        end
+    end
+    return value
+end
+
 local function addHerdValue(rows, husbandries)
     local herdValue, numToSell, saleValue = nil, 0, 0
     for _, husbandry in ipairs(husbandries) do
@@ -35,7 +55,7 @@ local function addHerdValue(rows, husbandries)
             herdValue = (herdValue or 0) + value
         end
         numToSell = numToSell + husbandry.salePlan.numToSell
-        saleValue = saleValue + husbandry.salePlan.value
+        saleValue = saleValue + getSaleValue(husbandry.groups)
     end
     if herdValue == nil then
         return
@@ -44,10 +64,10 @@ local function addHerdValue(rows, husbandries)
     table.insert(rows, { cells = {
         { t = getText("fa_herd_value", "Herd value"), col = COLOR.grey },
         { t = "" },
-        { t = formatMoney(herdValue), col = COLOR.white },
+        { t = formatCurrency(herdValue), col = COLOR.white },
         { t = "" },
-        { t = numToSell > 0 and formatText("fa_herd_sell", "%d animals to sell = %s", numToSell,
-            formatMoney(saleValue)) or "", col = numToSell > 0 and COLOR.green or COLOR.grey },
+        { t = numToSell > 0 and formatText("fa_herd_sell", "Sell %d animals, revenue %s", numToSell,
+            formatCurrency(saleValue)) or "", col = numToSell > 0 and COLOR.green or COLOR.grey },
         { t = "" },
     } })
 end
@@ -56,7 +76,14 @@ local function getAdviceCell(husbandry)
     local advice = AnimalAnalyzer.getAdvice(husbandry)
     if advice == AnimalAnalyzer.ADVICE_SELL then
         local plan = husbandry.salePlan
-        return { t = formatText("fa_stall_sell", "sell %d (%s)", plan.numToSell, formatMoney(plan.value)),
+        local saleValue = formatCurrency(getSaleValue(husbandry.groups))
+        local text
+        if plan.numToSell == 1 then
+            text = formatText("fa_stall_sell_one", "sell 1 animal = %s", saleValue)
+        else
+            text = formatText("fa_stall_sell", "sell %d animals = %s", plan.numToSell, saleValue)
+        end
+        return { t = text,
             col = URGENT_REASONS[plan.mainReason] and COLOR.red or COLOR.green }
     elseif advice == AnimalAnalyzer.ADVICE_BUY then
         return { t = getText("fa_stall_buy", "buy animals"), col = COLOR.yellow }
@@ -88,26 +115,47 @@ local function createBarnRow(husbandry)
     return { stall = husbandry.placeable, cells = {
         { t = OverviewFormat.truncate(name, 34), col = COLOR.white },
         { t = string.format("%d / %d", husbandry.count, husbandry.maxCount), col = COLOR.white },
-        { t = value ~= nil and formatMoney(value) or "", col = COLOR.white },
+        { t = value ~= nil and formatCurrency(value) or "", col = COLOR.white },
         { t = getAgeText(husbandry.averageAge), col = COLOR.blue },
         getAdviceCell(husbandry),
         { t = getText("fa_stall_open", "open"), col = COLOR.grey },
     } }
 end
 
+local function getCountText(count)
+    if count == 1 then
+        return "1 " .. getText("fa_unit_animal", "animal")
+    end
+    return string.format("%d %s", count, getText("fa_unit_animals", "animals"))
+end
+
+local function getSaleText(group)
+    local price = getPrice(group)
+    if price == nil then
+        return formatText("fa_sell_count", "sell %d", group.numToSell)
+    end
+    return formatText("fa_sell_calc", "%d x %s = %s", group.numToSell, formatCurrency(price),
+        formatCurrency(price * group.numToSell))
+end
+
 local function createSaleRow(group, animalType)
     local color = URGENT_REASONS[group.sellReason] and COLOR.red or COLOR.green
-    local condition = string.format("%d %s", group.age, getText("fa_unit_mo_short", "mo."))
+    local condition = AnimalTexts.getSellReason(group.sellReason, animalType)
     if group.health ~= nil then
-        condition = string.format("%s, %d %%", condition, math.floor(group.health + 0.5))
+        condition = string.format("%d %%, %s", math.floor(group.health + 0.5), condition)
     end
 
+    local name = string.format("%s, %s", group.breedName or getText("fa_unknown_breed", "unknown"),
+        getAgeText(group.age))
+    local price = getPrice(group)
+
     return { cells = {
-        { t = AnimalRows.INDENT .. (group.breedName or getText("fa_unknown_breed", "unknown")), col = COLOR.blue },
-        { t = formatText("fa_sell_of", "%d of %d", group.numToSell, group.count), col = color },
-        { t = group.value ~= nil and formatMoney(group.value) .. getText("fa_per_head", "/head") or "", col = COLOR.grey },
+        { t = AnimalRows.INDENT .. OverviewFormat.truncate(name, AnimalRows.MAX_GROUP_NAME_LENGTH), col = COLOR.blue },
+        { t = getCountText(group.count), col = COLOR.white },
+        { t = price ~= nil and formatText("fa_price_per_head", "%s per head", formatCurrency(price)) or "",
+            col = COLOR.grey },
         { t = condition, col = COLOR.grey },
-        { t = AnimalTexts.getSellReason(group.sellReason, animalType), col = color },
+        { t = getSaleText(group), col = color },
         { t = group.monthsToBirth ~= nil and formatText("fa_calving_short", "+%d mo",
             math.floor(group.monthsToBirth + 0.5)) or "", col = COLOR.blue },
     } }
@@ -129,10 +177,48 @@ local function addSales(rows, husbandry)
     end
 end
 
+local function getNumKeptForValue(group)
+    return math.max(0, math.min(group.numKeptForValue or 0, group.count - (group.numToSell or 0)))
+end
+
+local function createValueKeepRow(group)
+    local count = getNumKeptForValue(group)
+    local name = string.format("%s, %s", group.breedName or getText("fa_unknown_breed", "unknown"), getAgeText(group.age))
+
+    return { cells = {
+        { t = AnimalRows.INDENT .. OverviewFormat.truncate(formatText("fa_keep_line", "keep: %s", name),
+            AnimalRows.MAX_GROUP_NAME_LENGTH), col = COLOR.grey },
+        { t = getCountText(count), col = COLOR.grey },
+        { t = formatText("fa_price_per_head", "%s per head", formatCurrency(math.floor(group.keepPrice + 0.5))),
+            col = COLOR.grey },
+        { t = formatText("fa_keep_until", "until %s", getAgeText(group.keepUntilAge)), col = COLOR.blue },
+        { t = formatText("fa_keep_gain", "+%s after feed", formatCurrency(group.keepGain * count)), col = COLOR.blue },
+        { t = "" },
+    } }
+end
+
+--- Animals kept because their value still grows faster than their feed costs.
+local function addValueKeeps(rows, husbandry)
+    local numGroups = 0
+    for _, group in ipairs(husbandry.groups) do
+        if getNumKeptForValue(group) > 0 then
+            numGroups = numGroups + 1
+            if numGroups <= AnimalRows.MAX_SALE_GROUPS then
+                table.insert(rows, createValueKeepRow(group))
+            end
+        end
+    end
+    if numGroups > AnimalRows.MAX_SALE_GROUPS then
+        table.insert(rows, OverviewFormat.createTextRow(AnimalRows.INDENT ..
+            formatText("fa_more_groups", "+ %d more", numGroups - AnimalRows.MAX_SALE_GROUPS), COLOR.grey))
+    end
+    return numGroups > 0
+end
+
 local function addKeptAnimals(rows, husbandry)
     local counts, reasons = {}, {}
     for _, group in ipairs(husbandry.groups) do
-        local numToKeep = group.count - (group.numToSell or 0)
+        local numToKeep = group.count - (group.numToSell or 0) - getNumKeptForValue(group)
         if numToKeep > 0 then
             local reason = group.keepReason or AnimalSalePlan.KEEP_GROWING
             if counts[reason] == nil then
@@ -180,7 +266,8 @@ local function addHusbandries(rows, husbandries)
     for _, husbandry in ipairs(husbandries) do
         table.insert(rows, createBarnRow(husbandry))
         addSales(rows, husbandry)
-        if husbandry.salePlan.numToSell > 0 or #husbandry.salePlan.purchases > 0 then
+        local hasValueKeeps = addValueKeeps(rows, husbandry)
+        if husbandry.salePlan.numToSell > 0 or #husbandry.salePlan.purchases > 0 or hasValueKeeps then
             addKeptAnimals(rows, husbandry)
         end
         addPurchases(rows, husbandry)

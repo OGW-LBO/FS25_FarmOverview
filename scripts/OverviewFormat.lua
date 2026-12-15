@@ -116,6 +116,14 @@ function OverviewFormat.localize(text)
     return tostring(text)
 end
 
+--- Formats an exact amount of money with the currency of the game.
+function OverviewFormat.formatCurrency(value)
+    if type(value) ~= "number" or value ~= value then
+        return ""
+    end
+    return g_i18n:formatMoney(value, 0, true, true)
+end
+
 --- Shortens a text to the given number of bytes without cutting through a character.
 function OverviewFormat.truncate(text, maxLength)
     text = tostring(text or "")

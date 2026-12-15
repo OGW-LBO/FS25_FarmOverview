@@ -198,6 +198,27 @@ TESTS = [
         local function change(title) for _, texts in ipairs(cells) do if texts.colA == title then return texts.colD end end end
         return waiting and page.btnTab8.isVisible and change("ao_rep_geld") == "+100 %" and change("  wages") == "+100 %"
             and change("ao_rep_ergebnis") == "+33 %" and change("ao_rep_proHa") == "+50 %" """),
+    ("the sale advice names count, price per head and revenue", """
+        local plan = { numToSell = 19, value = 199, purchases = {}, mainReason = AnimalSalePlan.SELL_MALE }
+        local groups = {
+            { breedName = "Rooster", count = 14, numToSell = 13, value = 13.4, totalValue = 182, age = 1, health = 100, sellReason = AnimalSalePlan.SELL_MALE },
+            { breedName = "Rooster", count = 6, numToSell = 6, value = 5, age = 0, health = 100, sellReason = AnimalSalePlan.SELL_MALE },
+            { breedName = "Hen", count = 1, numToSell = 0, value = 4, age = 6, health = 100, keepReason = AnimalSalePlan.KEEP_OUTPUT },
+        }
+        local single = { numToSell = 1, value = 9, purchases = {}, mainReason = AnimalSalePlan.SELL_MALE }
+        local rows = AnimalRows.getRows({ storage = {}, needs = { feed = {}, usesRation = false, husbandries = {
+            { name = "Coop", animalType = "CHICKEN", count = 21, maxCount = 40, averageAge = 2, groups = groups, salePlan = plan },
+            { name = "Pen", animalType = "SHEEP", count = 1, maxCount = 5, averageAge = 3, salePlan = single, groups = {
+                { breedName = "Ram", count = 1, numToSell = 1, value = 9, age = 3, sellReason = AnimalSalePlan.SELL_MALE } } } } } })
+        local function cell(i, c) return rows[i].cells[c].t end
+        return cell(2, 5) == "Sell 20 animals, revenue 208 €"
+            and cell(4, 5) == "sell 19 animals = 199 €"
+            and cell(5, 1) == "      Rooster, 1 month" and cell(6, 1) == "      Rooster, 0 months"
+            and cell(5, 4) == "100 %, " .. AnimalTexts.getSellReason(AnimalSalePlan.SELL_MALE, "CHICKEN")
+            and cell(4, 3) == "182 €" and cell(2, 3) == "182 €"
+            and cell(5, 2) == "14 animals" and cell(5, 3) == "13 € per head"
+            and cell(5, 5) == "13 x 13 € = 169 €" and cell(6, 5) == "6 x 5 € = 30 €"
+            and cell(9, 5) == "sell 1 animal = 9 €" and cell(10, 2) == "1 animal" and cell(10, 4) == AnimalTexts.getSellReason(AnimalSalePlan.SELL_MALE, "SHEEP") """),
     ("the page is added behind the statistics", """
         local frames = { { name = "map" }, { name = "statistics" }, { name = "settings" } }
         InGameMenuStatisticsFrame = {}

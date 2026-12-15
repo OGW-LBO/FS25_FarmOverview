@@ -16,6 +16,7 @@ AnimalSalePlan.SELL_MALE = 2
 AnimalSalePlan.SELL_OUTPUT = 3
 AnimalSalePlan.SELL_PAST_BEST_PRICE = 4
 AnimalSalePlan.SELL_BEST_PRICE = 5
+AnimalSalePlan.SELL_FEED = 6
 
 AnimalSalePlan.KEEP_OUTPUT = 1
 AnimalSalePlan.KEEP_OFFSPRING = 2
@@ -69,6 +70,36 @@ local function reserve(group, count, reason)
     return count
 end
 
+--- Keeps the animals while their value grows faster than their feed costs, otherwise sells them.
+--- Returns false if the breed or the barn lack the data for it.
+local function planByFeedValue(plan, group, feedPrice, sellReason)
+    local bestAge, price, gain = AnimalFeedValue.getBestSaleAge(AnimalBreeds.get(group.subTypeIndex), group.age, feedPrice)
+    if bestAge == nil then
+        return false
+    end
+
+    if bestAge > group.age then
+        local numKept = reserve(group, getNumUndecided(group), AnimalSalePlan.KEEP_GROWING)
+        if numKept > 0 then
+            group.numKeptForValue = numKept
+            group.keepUntilAge, group.keepPrice, group.keepGain = bestAge, price, gain
+        end
+    else
+        sell(plan, group, getNumUndecided(group), sellReason)
+    end
+    return true
+end
+
+local function getFattenedSellReason(group)
+    local phase = AnimalBreeds.getSalePhase(group.age, group.bestSaleAge)
+    if phase == AnimalBreeds.PHASE_PAST then
+        return AnimalSalePlan.SELL_PAST_BEST_PRICE
+    elseif phase == AnimalBreeds.PHASE_WINDOW then
+        return AnimalSalePlan.SELL_BEST_PRICE
+    end
+    return AnimalSalePlan.SELL_FEED
+end
+
 local function getOutputShare(group)
     return group.maxOutput > 0 and group.output / group.maxOutput or 0
 end
@@ -95,18 +126,32 @@ local function getLowestOutputFirst(groups)
 end
 
 --- Splits the animals into males, producing animals and animals that are kept for their meat.
+--- Also returns the male breeds the females need, each breed covers only its own females.
 local function splitGroups(groups)
-    local males, producers, fattened = {}, {}, {}
-    local maleSubTypeIndex = nil
+    local males, producers, fattened, maleBreeds, hasMaleBreed = {}, {}, {}, {}, {}
     for _, group in ipairs(groups) do
         if group.isMale then
             table.insert(males, group)
         else
-            maleSubTypeIndex = group.maleSubTypeIndex or maleSubTypeIndex
+            local maleSubTypeIndex = group.maleSubTypeIndex
+            if maleSubTypeIndex ~= nil and not hasMaleBreed[maleSubTypeIndex] then
+                hasMaleBreed[maleSubTypeIndex] = true
+                table.insert(maleBreeds, maleSubTypeIndex)
+            end
             table.insert(group.maxOutput > 0 and producers or fattened, group)
         end
     end
-    return males, producers, fattened, maleSubTypeIndex
+    return males, producers, fattened, maleBreeds
+end
+
+local function getGroupsOfBreed(groups, subTypeIndex)
+    local found = {}
+    for _, group in ipairs(groups) do
+        if group.subTypeIndex == subTypeIndex then
+            table.insert(found, group)
+        end
+    end
+    return found
 end
 
 --- Keeps the youngest adult male for breeding and young males as replacement.
@@ -132,18 +177,24 @@ local function reserveMales(males)
     end
 end
 
-local function planMales(plan, males, producers, fattened, maleSubTypeIndex)
-    if maleSubTypeIndex ~= nil then
-        reserveMales(males)
-        if #males == 0 then
+--- Keeps breeding males for every breed of females, surplus males leave a full barn at once
+--- because the places are needed for producing animals.
+local function planMales(plan, husbandry, males, producers, fattened, maleBreeds)
+    for _, maleSubTypeIndex in ipairs(maleBreeds) do
+        local breedMales = getGroupsOfBreed(males, maleSubTypeIndex)
+        reserveMales(breedMales)
+        if #breedMales == 0 then
             table.insert(plan.purchases,
                 { subTypeIndex = maleSubTypeIndex, count = 1, reason = AnimalSalePlan.BUY_MALE })
         end
     end
 
+    local isFull = husbandry.maxCount > 0 and husbandry.count >= husbandry.maxCount
     for _, group in ipairs(males) do
-        if maleSubTypeIndex ~= nil and #producers > 0 then
-            sell(plan, group, getNumUndecided(group), AnimalSalePlan.SELL_MALE)
+        if #maleBreeds > 0 and #producers > 0 then
+            if isFull or not planByFeedValue(plan, group, husbandry.feedPrice, AnimalSalePlan.SELL_MALE) then
+                sell(plan, group, getNumUndecided(group), AnimalSalePlan.SELL_MALE)
+            end
         else
             table.insert(fattened, group)
         end
@@ -202,17 +253,20 @@ local function reserveMothers(fattened, maxCount)
     end
 end
 
---- Sells animals without output close to the age with the best price.
-local function planFattened(plan, fattened, maxCount)
+--- Sells animals without output when their value no longer pays for their feed,
+--- or close to the age with the best price if that cannot be calculated.
+local function planFattened(plan, fattened, maxCount, feedPrice)
     reserveMothers(fattened, maxCount)
     for _, group in ipairs(fattened) do
-        local phase = AnimalBreeds.getSalePhase(group.age, group.bestSaleAge)
-        if phase == AnimalBreeds.PHASE_PAST then
-            sell(plan, group, getNumUndecided(group), AnimalSalePlan.SELL_PAST_BEST_PRICE)
-        elseif phase == AnimalBreeds.PHASE_WINDOW then
-            sell(plan, group, getNumUndecided(group), AnimalSalePlan.SELL_BEST_PRICE)
-        else
-            reserve(group, getNumUndecided(group), AnimalSalePlan.KEEP_GROWING)
+        if not planByFeedValue(plan, group, feedPrice, getFattenedSellReason(group)) then
+            local phase = AnimalBreeds.getSalePhase(group.age, group.bestSaleAge)
+            if phase == AnimalBreeds.PHASE_PAST then
+                sell(plan, group, getNumUndecided(group), AnimalSalePlan.SELL_PAST_BEST_PRICE)
+            elseif phase == AnimalBreeds.PHASE_WINDOW then
+                sell(plan, group, getNumUndecided(group), AnimalSalePlan.SELL_BEST_PRICE)
+            else
+                reserve(group, getNumUndecided(group), AnimalSalePlan.KEEP_GROWING)
+            end
         end
     end
 end
@@ -278,6 +332,8 @@ function AnimalSalePlan.create(husbandry)
     for _, group in ipairs(groups) do
         group.numToSell, group.numReserved = 0, 0
         group.sellReason, group.keepReason = nil, nil
+        group.numKeptForValue = 0
+        group.keepUntilAge, group.keepPrice, group.keepGain = nil, nil, nil
     end
 
     if husbandry.animalType == "HORSE" then
@@ -288,10 +344,10 @@ function AnimalSalePlan.create(husbandry)
         return plan
     end
 
-    local males, producers, fattened, maleSubTypeIndex = splitGroups(groups)
-    planMales(plan, males, producers, fattened, maleSubTypeIndex)
+    local males, producers, fattened, maleBreeds = splitGroups(groups)
+    planMales(plan, husbandry, males, producers, fattened, maleBreeds)
     local numOffspring = planProducers(plan, producers)
-    planFattened(plan, fattened, husbandry.maxCount)
+    planFattened(plan, fattened, husbandry.maxCount, husbandry.feedPrice)
     planSpace(plan, husbandry, { getOldestFirst(males), getOldestFirst(fattened), getLowestOutputFirst(producers) })
     if #producers > 0 and husbandry.maxCount > 0 then
         planFreePlaces(plan, husbandry, producers, numOffspring)

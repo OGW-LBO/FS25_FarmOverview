@@ -102,12 +102,14 @@ def texts(rows):
 
 
 # Intended changes: the name of the hay is translated, crops tell from when on they can be sown,
-# the link of a barn has no arrow because the font of the game does not contain it.
+# the link of a barn has no arrow because the font of the game does not contain it,
+# values of barns and herd are exact amounts with the currency.
 EXPECTED = {
     ("Cow barn", "20 / 20", "10.8 k", "42 months", "buy animals", "open \u203a"):
-        ("Cow barn", "20 / 20", "10.8 k", "42 months", "buy animals", "open"),
+        ("Cow barn", "20 / 20", "10840 €", "42 months", "buy animals", "open"),
     ("Cow barn", "5 / 20", "2.5 k", "10 months", "low output 40% - feed better", "open \u203a"):
-        ("Cow barn", "5 / 20", "2.5 k", "10 months", "low output 40% - feed better", "open"),
+        ("Cow barn", "5 / 20", "2550 €", "10 months", "low output 40% - feed better", "open"),
+    ("Herd value", "", "13.4 k", "", "", ""): ("Herd value", "", "13390 €", "", "", ""),
     ("Heu", "25%", "0 L", "", "", ""): ("Hay", "25%", "0 L", "", "", ""),
     ("+ Field 2: liming > sowing > rest soil", "3 steps", "Field", "Canola", "", ""):
         ("+ Field 2: liming > sowing > rest soil", "3 steps", "Field", "Canola, sowable from August", "", ""),

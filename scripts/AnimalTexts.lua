@@ -8,6 +8,7 @@ local SELL_TEXTS = {
     [AnimalSalePlan.SELL_OUTPUT] = { "fa_g_leistung", "output dropping" },
     [AnimalSalePlan.SELL_PAST_BEST_PRICE] = { "fa_g_drueber", "past best price" },
     [AnimalSalePlan.SELL_BEST_PRICE] = { "fa_g_fenster", "best price now" },
+    [AnimalSalePlan.SELL_FEED] = { "fa_g_futter", "feed costs more than growth" },
 }
 
 local KEEP_TEXTS = {

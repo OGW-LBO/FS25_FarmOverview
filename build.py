@@ -31,6 +31,7 @@ files = [
     "scripts/MarketAnalyzer.lua",
     "scripts/ProductionAnalyzer.lua",
     "scripts/AnimalBreeds.lua",
+    "scripts/AnimalFeedValue.lua",
     "scripts/AnimalSalePlan.lua",
     "scripts/AnimalTexts.lua",
     "scripts/AnimalAnalyzer.lua",

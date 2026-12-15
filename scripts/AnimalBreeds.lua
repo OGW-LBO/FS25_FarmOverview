@@ -64,6 +64,8 @@ local function loadBreeds()
             breedingAge = subType.reproductionMinAgeMonth,
             outputCurves = getOutputCurves(subType),
             maleSubTypeIndex = getMaleSubTypeIndex(subType),
+            priceCurve = subType.sellPrice,
+            foodCurve = subType.input ~= nil and subType.input.food or nil,
         }
         breed.maxOutput, breed.maxOutputAge = getMaximum(breed.outputCurves)
         if subType.sellPrice ~= nil then
@@ -113,12 +115,16 @@ function AnimalBreeds:consoleCommandPrint()
     local numBreeds = 0
     for index, subType in pairs(g_currentMission.animalSystem.subTypes) do
         local breed = AnimalBreeds.get(index)
-        local prices = {}
+        local prices, feed = {}, {}
         for _, age in ipairs({ 0, 6, 12, 18, 24, 36, 48, 60 }) do
             table.insert(prices, string.format("%d:%.0f", age, subType.sellPrice:get(age) or 0))
+            if breed.foodCurve ~= nil then
+                table.insert(feed, string.format("%d:%.0f", age, breed.foodCurve:get(age) or 0))
+            end
         end
-        print(string.format("  %-24s best price at %s months, best output at %s months, price by age %s",
-            tostring(breed.name), tostring(breed.maxPriceAge), tostring(breed.maxOutputAge), table.concat(prices, " ")))
+        print(string.format("  %-24s best price at %s months, best output at %s months, price by age %s, feed by age %s",
+            tostring(breed.name), tostring(breed.maxPriceAge), tostring(breed.maxOutputAge), table.concat(prices, " "),
+            #feed > 0 and table.concat(feed, " ") or "-"))
         numBreeds = numBreeds + 1
     end
     return string.format("%d breeds", numBreeds)

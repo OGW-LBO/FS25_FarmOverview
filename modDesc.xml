@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8" standalone="no"?>
 <modDesc descVersion="117">
     <author>OGW</author>
-    <version>1.4.0.0</version>
+    <version>1.4.0.4</version>
     <title>
         <en>Farm Overview</en>
         <de>Betriebsübersicht</de>
@@ -17,7 +17,7 @@ HOW TO USE
 Press ESC and open the Farm Overview page - its tab sits between Statistics and Settings. Switch areas with the tabs at the top:
 - TASKS: what the farm needs right now, sorted by urgency. Field work is grouped per field in the order you really do it - mulch stubble, plow, cultivate, lime, fertilize, sow, and while the crop grows weed control, rolling, fertilizing. One line per field shows the whole sequence and the crop to sow; a click opens the single steps. Further tasks: harvest, sow, roll, lime, fertilize, weeds, feed/water/straw, full manure/slurry/milk, stopped or full productions, full silos, damaged or empty machines, missing growing area and good prices. Finished work disappears by itself; click a task to take it over (your name shows for every player).
 - FIELDS: recommended next crop per field with rotation bonus, soil health and trend; fields that help against a running-low crop are marked. Click a field for its full ranking and a multi-season outlook. Click a crop in that ranking and it becomes your choice: the mod then plans with it instead of its own suggestion - in the task list, in the fertilizer amount and in the storage outlook. One more click goes back to the suggestion.
-- ANIMALS: per barn, what should be sold and why - "sell 7 of 8, surplus rooster", best price, output dropping, no space. Laying hens and dairy cows stay while they produce, breeding animals, pregnant animals and young stock are kept, and missing animals show up as a purchase. A click on the barn opens its animal menu to buy and sell. Plus feed demand with range and TMR ingredients.
+- ANIMALS: per barn, what should be sold and why - "Lohmann rooster, 3 months: 6 x € 27 = € 162", with a reason such as surplus rooster, best price, output dropping, no space. Fattening animals and surplus males stay as long as their value grows faster than their feed costs. Laying hens and dairy cows stay while they produce, breeding animals, pregnant animals and young stock are kept, and missing animals show up as a purchase. A click on the barn opens its animal menu to buy and sell. Plus feed demand with range and TMR ingredients.
 - PRODUCTION: recipes with inputs and outputs; empty inputs are flagged.
 - STORAGE: stock of every storage your farm owns, with capacity, monthly demand, range and market tips.
 - FINANCES (with the Farm Economy mod): net worth, balance, loan, income, expenses and result, each against the same period of the previous year.
@@ -32,6 +32,11 @@ Works with seasonal growth switched on or off. With seasonal growth, crops that 
 Crop data is read from the loaded map, so custom map crops are covered. Multiplayer and dedicated server capable - server and all players need the same version of the mod. The full guide is in the in-game help (ESC - Help - Farm Overview). PC/Mac only.
 
 CHANGELOG
+Version 1.4.0.4
+- Animals: every breed keeps a breeding male of its own breed, as animal mods like Enhanced Animal System need it. A breed without one gets a purchase hint for exactly that male.
+- Animals: surplus males and fattening animals are kept as long as their value grows faster than the feed they eat, with the age to sell them and the gain after feed. The price and feed curves come from the game, also with animal mods.
+- Animals: every group to sell is named with breed and age, as in the animal menu of the game, so it is easy to find there. The advice reads plainly, for example "6 x € 27 = € 162", and the values carry the currency.
+
 Version 1.4.0.0
 - With seasonal growth, crops that cannot be sown in the current month stand further down with a hint like "sowable from September".
 - Every field is now measured at 25 to 50 points instead of 5, so half-finished work is recognised reliably.
@@ -53,7 +58,7 @@ BEDIENUNG
 ESC drücken und die Seite Betriebsübersicht öffnen - ihr Reiter sitzt zwischen Statistik und Einstellungen. Oben mit den Reitern den Bereich wechseln:
 - AUFGABEN: was der Hof jetzt braucht, nach Dringlichkeit sortiert. Feldarbeiten stehen je Feld in der Reihenfolge, in der man sie wirklich macht - Stoppel häckseln, pflügen, grubbern, kalken, düngen, bestellen, und während des Wachstums Unkraut, walzen, düngen. Eine Zeile je Feld zeigt die ganze Folge und die Frucht, die gesät werden soll; ein Klick öffnet die einzelnen Schritte. Weitere Aufgaben: ernten, bestellen, walzen, kalken, düngen, Unkraut, Futter/Wasser/Stroh, volle Mist-, Gülle- und Milchlager, stehende oder volle Produktionen, volle Silos, beschädigte oder leere Maschinen, fehlende Anbaufläche und gute Preise. Erledigte Arbeit verschwindet von selbst; per Klick übernimmst du eine Aufgabe (dein Name steht bei allen Mitspielern).
 - FELDER: empfohlene nächste Frucht je Feld mit Fruchtfolge-Bonus, Bodengesundheit und Trend; Felder, die gegen eine knappe Frucht helfen, sind markiert. Klick auf ein Feld zeigt die volle Rangliste und einen Weitblick über mehrere Saisons. Ein Klick auf eine Frucht darin legt sie als deine Wahl fest - der Mod plant dann mit ihr statt mit seinem Vorschlag: im Aufgabenzettel, bei der Düngemenge und in der Lagervorschau. Noch ein Klick, und der Vorschlag gilt wieder.
-- TIERE: je Stall, was verkauft werden sollte und warum - „7 von 8 verkaufen, überzähliger Hahn“, Bestpreis, Leistung lässt nach, kein Platz. Legehennen und Milchkühe bleiben, solange sie leisten, Zuchttiere, tragende Tiere und Nachzucht bleiben stehen, fehlende Tiere stehen als Nachkauf da. Ein Klick auf den Stall öffnet sein Tiermenü zum Kaufen und Verkaufen. Dazu Futterbedarf mit Reichweite und TMR-Zutaten.
+- TIERE: je Stall, was verkauft werden sollte und warum - „Lohmann Hahn, 3 Monate: 6 x € 27 = € 162“, mit Grund wie überzähliger Hahn, Bestpreis, Leistung lässt nach, kein Platz. Masttiere und überzählige Männchen bleiben, solange ihr Wert schneller steigt, als ihr Futter kostet. Legehennen und Milchkühe bleiben, solange sie leisten, Zuchttiere, tragende Tiere und Nachzucht bleiben stehen, fehlende Tiere stehen als Nachkauf da. Ein Klick auf den Stall öffnet sein Tiermenü zum Kaufen und Verkaufen. Dazu Futterbedarf mit Reichweite und TMR-Zutaten.
 - PRODUKTION: Rezepte mit Ein- und Ausgang; leere Eingänge werden markiert.
 - LAGER: Bestand aller eigenen Lager mit Maximal-Füllstand, Monatsbedarf, Reichweite und Markttipps.
 - FINANZEN (mit der Mod Agrar-Ökonomie): Betriebsvermögen, Konto, Kredit, Einnahmen, Ausgaben und Ergebnis, jeweils gegen denselben Zeitraum des Vorjahres.
@@ -68,6 +73,11 @@ Funktioniert mit und ohne jahreszeitliches Wachstum. Mit Jahreszeiten stehen Fr�
 Die Fruchtdaten kommen aus der geladenen Karte, eigene Kartenfrüchte sind also abgedeckt. Mehrspieler- und Dedicated-Server-fähig - Server und alle Mitspieler brauchen dieselbe Version der Mod. Die ausführliche Anleitung steht in der Spielhilfe (ESC - Hilfe - Betriebsübersicht). Nur PC/Mac.
 
 CHANGELOG
+Version 1.4.0.4
+- Tiere: Jede Rasse behält ein Zuchtmännchen der eigenen Rasse, wie es Tier-Mods wie Enhanced Animal System brauchen. Fehlt es, steht ein Nachkauf genau dieses Männchens da.
+- Tiere: Überzählige Männchen und Masttiere bleiben, solange ihr Wert schneller steigt, als ihr Futter kostet. Dazu stehen das Verkaufsalter und der Gewinn nach Futter. Preis- und Futterkurven kommen aus dem Spiel, auch mit Tier-Mods.
+- Tiere: Jede Gruppe zum Verkauf steht mit Rasse und Alter da, wie im Tiermenü des Spiels, und ist dort leicht zu finden. Die Empfehlung ist klar lesbar, zum Beispiel „6 x € 27 = € 162“, und die Werte stehen mit Währung.
+
 Version 1.4.0.0
 - Mit Jahreszeiten stehen Früchte, die im aktuellen Monat nicht gesät werden können, weiter unten mit einem Hinweis wie „säbar ab September“.
 - Jedes Feld wird jetzt an 25 bis 50 statt an 5 Punkten gemessen, halb fertige Arbeit wird damit zuverlässig erkannt.
@@ -89,7 +99,7 @@ UTILISATION
 Appuyez sur ÉCHAP et ouvrez la page Aperçu de l'exploitation - son onglet se trouve entre Statistiques et Réglages. Changez de rubrique avec les onglets du haut :
 - TÂCHES : ce dont l'exploitation a besoin maintenant, classé par urgence. Les travaux aux champs sont regroupés par champ dans l'ordre réel - broyer le chaume, labourer, déchaumer, chauler, fertiliser, semer, puis pendant la croissance désherber, rouler, fertiliser. Une ligne par champ montre toute la suite et la culture à semer ; un clic ouvre les étapes. Autres tâches : récolter, semer, rouler, chauler, fertiliser, désherber, fourrage/eau/paille, fumier, lisier et lait pleins, productions à l'arrêt ou pleines, silos pleins, machines abîmées ou vides, surface de culture manquante et bons prix. Le travail fait disparaît tout seul ; un clic prend une tâche (votre nom s'affiche pour tous les joueurs).
 - CHAMPS : culture suivante conseillée par champ avec bonus de rotation, santé du sol et tendance ; les champs qui aident contre une culture bientôt épuisée sont marqués. Un clic sur un champ affiche le classement complet et une projection sur plusieurs saisons. Un clic sur une culture du classement en fait votre choix - le mod planifie alors avec elle au lieu de sa suggestion : dans les tâches, dans la dose d'engrais et dans la projection des stocks. Un clic de plus et la suggestion revient.
-- ANIMAUX : pour chaque bâtiment, ce qu'il faut vendre et pourquoi - « vendre 7 sur 8, coq en trop », meilleur prix, production en baisse, plus de place. Les poules pondeuses et les vaches laitières restent tant qu'elles produisent, les reproducteurs, les femelles gestantes et la relève sont gardés, et les animaux manquants apparaissent comme achat. Un clic sur le bâtiment ouvre son menu des animaux pour acheter et vendre. Avec le besoin en fourrage, l'autonomie et les ingrédients de la ration (TMR).
+- ANIMAUX : pour chaque bâtiment, ce qu'il faut vendre et pourquoi - « coq Lohmann, 3 mois : 6 x € 27 = € 162 », avec une raison comme coq en trop, meilleur prix, production en baisse, plus de place. Les animaux d'engraissement et les mâles en surnombre restent tant que leur valeur augmente plus vite que le coût de leur aliment. Les poules pondeuses et les vaches laitières restent tant qu'elles produisent, les reproducteurs, les femelles gestantes et la relève sont gardés, et les animaux manquants apparaissent comme achat. Un clic sur le bâtiment ouvre son menu des animaux pour acheter et vendre. Avec le besoin en fourrage, l'autonomie et les ingrédients de la ration (TMR).
 - PRODUCTION : recettes avec entrées et sorties ; les entrées vides sont signalées.
 - STOCKAGE : stock de tous vos stockages avec la capacité, besoin mensuel, autonomie et conseils de vente.
 - FINANCES (avec le mod Économie Agricole) : patrimoine net, solde, prêt, revenus, dépenses et résultat, comparés à la même période de l'année précédente.
@@ -104,6 +114,11 @@ Fonctionne avec ou sans croissance saisonnière. Avec les saisons, les cultures 
 Les données des cultures sont lues depuis la carte chargée, les cultures propres à une carte sont donc prises en compte. Compatible multijoueur et serveur dédié - le serveur et tous les joueurs doivent avoir la même version du mod. Le guide complet se trouve dans l'aide du jeu (ÉCHAP - Aide - Aperçu de l'exploitation). PC/Mac uniquement.
 
 CHANGELOG
+Version 1.4.0.4
+- Animaux : chaque race garde un mâle reproducteur de sa propre race, comme l'exigent des mods d'animaux comme Enhanced Animal System. S'il manque, un achat de ce mâle précis est proposé.
+- Animaux : les mâles en surnombre et les animaux d'engraissement sont gardés tant que leur valeur augmente plus vite que le coût de leur aliment, avec l'âge de vente et le gain après aliment. Les courbes de prix et d'aliment viennent du jeu, aussi avec des mods d'animaux.
+- Animaux : chaque groupe à vendre est indiqué avec sa race et son âge, comme dans le menu des animaux du jeu, et s'y retrouve facilement. Le conseil se lit clairement, par exemple « 6 x € 27 = € 162 », et les valeurs portent la devise.
+
 Version 1.4.0.0
 - Avec les saisons, les cultures qui ne peuvent pas être semées ce mois-ci figurent plus bas avec une indication comme « semis possible dès septembre ».
 - Chaque champ est désormais mesuré en 25 à 50 points au lieu de 5, un travail à moitié fait est donc reconnu de façon fiable.
@@ -1273,9 +1288,9 @@ Dernière version et signalement de bugs : github.com/OGW-LBO/FS25_FarmOverview]
             <fr>Animaux et production</fr>
         </text>
         <text name="fa_help_p1_animals">
-            <en>Animals: per barn and pasture the animal type, head count against places and average age, with hints for a full barn or animals past their best selling age; below it the feed demand per feed type with range and, for mixed rations, the TMR ingredients. Production: every own production with its recipes (active or off), inputs, outputs and fill levels; an empty input of a running recipe is shown in red.</en>
-            <de>Tiere: je Stall und Weide Tierart, Bestand zu Plätzen und Durchschnittsalter, mit Hinweisen auf vollen Stall oder Tiere über dem besten Verkaufsalter; darunter der Futterbedarf je Futtersorte mit Reichweite und bei Mischration die TMR-Zutaten. Produktion: jede eigene Produktion mit ihren Rezepten (aktiv oder aus), Ein- und Ausgängen und Füllständen; ein leerer Eingang eines laufenden Rezepts ist rot.</de>
-            <fr>Animaux : par étable et pâturage, l'espèce, l'effectif par rapport aux places et l'âge moyen, avec des indications si l'étable est pleine ou si des animaux dépassent leur meilleur âge de vente ; en dessous, le besoin en fourrage par type avec autonomie et, pour une ration mélangée, les ingrédients TMR. Production : chaque production possédée avec ses recettes (active ou arrêtée), entrées, sorties et niveaux ; une entrée vide d'une recette en cours apparaît en rouge.</fr>
+            <en>Animals: per barn and pasture the animal type, head count against places and average age, with a sale list that names each group (breed, age), its price and the reason, and keeps fattening animals and surplus males while their value grows faster than their feed costs; below it the feed demand per feed type with range and, for mixed rations, the TMR ingredients. Production: every own production with its recipes (active or off), inputs, outputs and fill levels; an empty input of a running recipe is shown in red.</en>
+            <de>Tiere: je Stall und Weide Tierart, Bestand zu Plätzen und Durchschnittsalter, mit Verkaufsliste: jede Gruppe mit Rasse, Alter, Preis und Grund; Masttiere und überzählige Männchen bleiben, solange ihr Wert schneller steigt, als ihr Futter kostet; darunter der Futterbedarf je Futtersorte mit Reichweite und bei Mischration die TMR-Zutaten. Produktion: jede eigene Produktion mit ihren Rezepten (aktiv oder aus), Ein- und Ausgängen und Füllständen; ein leerer Eingang eines laufenden Rezepts ist rot.</de>
+            <fr>Animaux : par étable et pâturage, l'espèce, l'effectif par rapport aux places et l'âge moyen, avec une liste de vente qui indique chaque groupe (race, âge), son prix et la raison ; les animaux d'engraissement et les mâles en surnombre restent tant que leur valeur augmente plus vite que le coût de leur aliment ; en dessous, le besoin en fourrage par type avec autonomie et, pour une ration mélangée, les ingrédients TMR. Production : chaque production possédée avec ses recettes (active ou arrêtée), entrées, sorties et niveaux ; une entrée vide d'une recette en cours apparaît en rouge.</fr>
         </text>
         <text name="fa_help_p4_title">
             <en>Tasks</en>
@@ -1398,9 +1413,9 @@ Dernière version et signalement de bugs : github.com/OGW-LBO/FS25_FarmOverview]
             <fr>Culture pérenne - planter des arbres</fr>
         </text>
         <text name="fa_herd_sell">
-            <en>%d animals to sell = %s</en>
-            <de>%d Tiere zum Verkauf = %s</de>
-            <fr>%d animaux à vendre = %s</fr>
+            <en>Sell %d animals, revenue %s</en>
+            <de>%d Tiere verkaufen, Erlös %s</de>
+            <fr>Vendre %d animaux, recette %s</fr>
         </text>
         <text name="fa_h_agehealth">
             <en>AGE, HEALTH</en>
@@ -1418,9 +1433,9 @@ Dernière version et signalement de bugs : github.com/OGW-LBO/FS25_FarmOverview]
             <fr>rien à vendre</fr>
         </text>
         <text name="fa_stall_sell">
-            <en>sell %d (%s)</en>
-            <de>%d verkaufen (%s)</de>
-            <fr>vendre %d (%s)</fr>
+            <en>sell %d animals = %s</en>
+            <de>%d Tiere verkaufen = %s</de>
+            <fr>vendre %d animaux = %s</fr>
         </text>
         <text name="fa_stall_buy">
             <en>buy animals</en>
@@ -1441,6 +1456,46 @@ Dernière version et signalement de bugs : github.com/OGW-LBO/FS25_FarmOverview]
             <en>mo.</en>
             <de>Mon.</de>
             <fr>mois</fr>
+        </text>
+        <text name="fa_stall_sell_one">
+            <en>sell 1 animal = %s</en>
+            <de>1 Tier verkaufen = %s</de>
+            <fr>vendre 1 animal = %s</fr>
+        </text>
+        <text name="fa_unit_animal">
+            <en>animal</en>
+            <de>Tier</de>
+            <fr>animal</fr>
+        </text>
+        <text name="fa_price_per_head">
+            <en>%s per head</en>
+            <de>%s je Tier</de>
+            <fr>%s par tête</fr>
+        </text>
+        <text name="fa_sell_calc">
+            <en>%d x %s = %s</en>
+            <de>%d x %s = %s</de>
+            <fr>%d x %s = %s</fr>
+        </text>
+        <text name="fa_sell_count">
+            <en>sell %d</en>
+            <de>%d verkaufen</de>
+            <fr>vendre %d</fr>
+        </text>
+        <text name="fa_g_futter">
+            <en>feed costs more than growth</en>
+            <de>Futter teurer als Zuwachs</de>
+            <fr>l'aliment coûte plus que la croissance</fr>
+        </text>
+        <text name="fa_keep_until">
+            <en>until %s</en>
+            <de>bis %s</de>
+            <fr>jusqu'à %s</fr>
+        </text>
+        <text name="fa_keep_gain">
+            <en>+%s after feed</en>
+            <de>+%s nach Futter</de>
+            <fr>+%s après aliment</fr>
         </text>
         <text name="fa_sell_of">
             <en>%d of %d</en>
@@ -1736,6 +1791,7 @@ Dernière version et signalement de bugs : github.com/OGW-LBO/FS25_FarmOverview]
         <sourceFile filename="scripts/MarketAnalyzer.lua"/>
         <sourceFile filename="scripts/ProductionAnalyzer.lua"/>
         <sourceFile filename="scripts/AnimalBreeds.lua"/>
+        <sourceFile filename="scripts/AnimalFeedValue.lua"/>
         <sourceFile filename="scripts/AnimalSalePlan.lua"/>
         <sourceFile filename="scripts/AnimalTexts.lua"/>
         <sourceFile filename="scripts/AnimalAnalyzer.lua"/>

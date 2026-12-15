@@ -152,6 +152,7 @@ local function readNeeds(husbandry, placeable, animalTypeIndex)
     if food ~= nil then
         husbandry.foodPerMonth = getMonthlyNeed(food.litersPerHour)
         husbandry.foodTypes = getFillTypeNames(food.fillTypes)
+        husbandry.feedPrice = AnimalFeedValue.getFeedPrice(husbandry.foodTypes)
     end
 
     local straw = placeable.spec_husbandryStraw
@@ -250,12 +251,15 @@ function AnimalAnalyzer:consoleCommandPrint()
 
     local husbandries = AnimalAnalyzer.getHusbandries(farmId)
     for _, husbandry in ipairs(husbandries) do
-        print(string.format("  %s (%s): %d of %d animals, productivity %.2f, trough %.0f l, feed %.0f l/month",
+        print(string.format("  %s (%s): %d of %d animals, productivity %.2f, trough %.0f l, feed %.0f l/month, feed price %s",
             husbandry.name, husbandry.animalType, husbandry.count, husbandry.maxCount, husbandry.productivity or 0,
-            husbandry.trough, husbandry.foodPerMonth))
+            husbandry.trough, husbandry.foodPerMonth, tostring(husbandry.feedPrice)))
         for _, group in ipairs(husbandry.groups) do
-            print(string.format("    %-24s %4d animals, %3d months, output %.0f of %.0f, value %.0f",
-                tostring(group.breedName), group.count, group.age, group.output, group.maxOutput, group.value or 0))
+            local bestAge, price, gain = AnimalFeedValue.getBestSaleAge(AnimalBreeds.get(group.subTypeIndex), group.age,
+                husbandry.feedPrice)
+            print(string.format("    %-24s %4d animals, %3d months, output %.0f of %.0f, value %.0f, best sale %s",
+                tostring(group.breedName), group.count, group.age, group.output, group.maxOutput, group.value or 0,
+                bestAge ~= nil and string.format("at %d months for %.0f, %.0f after feed", bestAge, price, gain) or "-"))
         end
     end
     return string.format("%d barns", #husbandries)
