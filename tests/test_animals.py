@@ -75,6 +75,17 @@ TESTS = [
         local husbandry = coop(330, 330, 0.34, { hen(300), rooster(8, 1, true), young })
         AnimalSalePlan.create(husbandry)
         return young.numToSell == 13 and young.numKeptForValue == 0 and young.sellReason == AnimalSalePlan.SELL_MALE """),
+    ("a full barn frees only the places it needs, old and low-gain roosters first", """
+        local old, grown, young = rooster(14, 3, true), rooster(4, 15, false), rooster(1, 14, false)
+        local breeder = rooster(8, 1, true)
+        local plan = AnimalSalePlan.create(coop(100, 100, 0.34, { hen(67), breeder, old, grown, young }))
+        return old.numToSell == 3 and grown.numToSell == 7 and grown.numKeptForValue == 7
+            and young.numToSell == 0 and young.numKeptForValue == 14 and breeder.numToSell == 0
+            and plan.numToSell == 10 """),
+    ("after selling the advice the list of a full barn stays the same", """
+        local plan = AnimalSalePlan.create(coop(90, 100, 0.34,
+            { hen(67), rooster(8, 1, true), rooster(4, 8, false), rooster(1, 14, false) }))
+        return plan.numToSell == 0 """),
     ("without a feed price the surplus roosters are sold as before", """
         local young = rooster(1, 14, false)
         AnimalSalePlan.create(coop(120, 330, nil, { hen(100), rooster(8, 1, true), young }))

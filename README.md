@@ -36,7 +36,7 @@ Auf einem Dedicated Server gehört sie in dessen Mods-Ordner.
 
 ## Stand
 
-Version 1.4.0.4, gebaut gegen descVersion 117 (Patch 1.26).
+Version 1.4.0.5, gebaut gegen descVersion 117 (Patch 1.26).
 
 ## Beim Update von einer älteren Version
 

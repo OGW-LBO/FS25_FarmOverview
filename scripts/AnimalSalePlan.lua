@@ -177,8 +177,8 @@ local function reserveMales(males)
     end
 end
 
---- Keeps breeding males for every breed of females, surplus males leave a full barn at once
---- because the places are needed for producing animals.
+--- Keeps breeding males for every breed of females. Surplus males stay while their value grows
+--- faster than their feed costs. Returns the surplus males that are not counted as fattened animals.
 local function planMales(plan, husbandry, males, producers, fattened, maleBreeds)
     for _, maleSubTypeIndex in ipairs(maleBreeds) do
         local breedMales = getGroupsOfBreed(males, maleSubTypeIndex)
@@ -189,14 +189,44 @@ local function planMales(plan, husbandry, males, producers, fattened, maleBreeds
         end
     end
 
-    local isFull = husbandry.maxCount > 0 and husbandry.count >= husbandry.maxCount
+    local surplus = {}
     for _, group in ipairs(males) do
         if #maleBreeds > 0 and #producers > 0 then
-            if isFull or not planByFeedValue(plan, group, husbandry.feedPrice, AnimalSalePlan.SELL_MALE) then
+            table.insert(surplus, group)
+            if not planByFeedValue(plan, group, husbandry.feedPrice, AnimalSalePlan.SELL_MALE) then
                 sell(plan, group, getNumUndecided(group), AnimalSalePlan.SELL_MALE)
             end
         else
             table.insert(fattened, group)
+        end
+    end
+    return surplus
+end
+
+local function getNumRequiredFree(husbandry)
+    return math.max(1, math.ceil(husbandry.maxCount * AnimalSalePlan.FREE_SHARE))
+end
+
+--- A full barn needs free places for offspring. Surplus males that are kept for their growing value
+--- make room first, those with the lowest gain after feed before the others.
+local function planMaleSpace(plan, husbandry, surplus)
+    if husbandry.maxCount <= 0 then
+        return
+    end
+    local numFree = husbandry.maxCount - husbandry.count + plan.numToSell
+    local numMissing = getNumRequiredFree(husbandry) - numFree
+    local growing = getSorted(surplus, function(a, b)
+        if (a.keepGain or 0) ~= (b.keepGain or 0) then
+            return (a.keepGain or 0) < (b.keepGain or 0)
+        end
+        return a.age > b.age
+    end)
+    for _, group in ipairs(growing) do
+        if numMissing > 0 and group.numKeptForValue > 0 then
+            local numSold = sell(plan, group, math.min(numMissing, group.numKeptForValue),
+                AnimalSalePlan.SELL_MALE, true)
+            group.numKeptForValue = group.numKeptForValue - numSold
+            numMissing = numMissing - numSold
         end
     end
 end
@@ -310,7 +340,7 @@ local function planFreePlaces(plan, husbandry, producers, numOffspring)
     for _, group in ipairs(husbandry.groups) do
         hasOffspring = hasOffspring or group.isPregnant
     end
-    local numRequired = math.max(1, math.ceil(husbandry.maxCount * AnimalSalePlan.FREE_SHARE))
+    local numRequired = getNumRequiredFree(husbandry)
     if hasOffspring or numFree < numRequired then
         return
     end
@@ -345,9 +375,10 @@ function AnimalSalePlan.create(husbandry)
     end
 
     local males, producers, fattened, maleBreeds = splitGroups(groups)
-    planMales(plan, husbandry, males, producers, fattened, maleBreeds)
+    local surplusMales = planMales(plan, husbandry, males, producers, fattened, maleBreeds)
     local numOffspring = planProducers(plan, producers)
     planFattened(plan, fattened, husbandry.maxCount, husbandry.feedPrice)
+    planMaleSpace(plan, husbandry, surplusMales)
     planSpace(plan, husbandry, { getOldestFirst(males), getOldestFirst(fattened), getLowestOutputFirst(producers) })
     if #producers > 0 and husbandry.maxCount > 0 then
         planFreePlaces(plan, husbandry, producers, numOffspring)

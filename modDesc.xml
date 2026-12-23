@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8" standalone="no"?>
 <modDesc descVersion="117">
     <author>OGW</author>
-    <version>1.4.0.4</version>
+    <version>1.4.0.5</version>
     <title>
         <en>Farm Overview</en>
         <de>Betriebsübersicht</de>
@@ -32,6 +32,9 @@ Works with seasonal growth switched on or off. With seasonal growth, crops that 
 Crop data is read from the loaded map, so custom map crops are covered. Multiplayer and dedicated server capable - server and all players need the same version of the mod. The full guide is in the in-game help (ESC - Help - Farm Overview). PC/Mac only.
 
 CHANGELOG
+Version 1.4.0.5
+- Animals: a full barn only gives up as many surplus males as it needs for free places. Old males whose price falls go first, then those with the lowest gain after feed. After selling the advice, the list stays the same.
+
 Version 1.4.0.4
 - Animals: every breed keeps a breeding male of its own breed, as animal mods like Enhanced Animal System need it. A breed without one gets a purchase hint for exactly that male.
 - Animals: surplus males and fattening animals are kept as long as their value grows faster than the feed they eat, with the age to sell them and the gain after feed. The price and feed curves come from the game, also with animal mods.
@@ -73,6 +76,9 @@ Funktioniert mit und ohne jahreszeitliches Wachstum. Mit Jahreszeiten stehen Fr�
 Die Fruchtdaten kommen aus der geladenen Karte, eigene Kartenfrüchte sind also abgedeckt. Mehrspieler- und Dedicated-Server-fähig - Server und alle Mitspieler brauchen dieselbe Version der Mod. Die ausführliche Anleitung steht in der Spielhilfe (ESC - Hilfe - Betriebsübersicht). Nur PC/Mac.
 
 CHANGELOG
+Version 1.4.0.5
+- Tiere: Ein voller Stall gibt nur so viele überzählige Männchen ab, wie er für freie Plätze braucht. Zuerst gehen alte Männchen mit fallendem Preis, dann die mit dem geringsten Gewinn nach Futter. Nach dem Verkauf bleibt die Liste gleich.
+
 Version 1.4.0.4
 - Tiere: Jede Rasse behält ein Zuchtmännchen der eigenen Rasse, wie es Tier-Mods wie Enhanced Animal System brauchen. Fehlt es, steht ein Nachkauf genau dieses Männchens da.
 - Tiere: Überzählige Männchen und Masttiere bleiben, solange ihr Wert schneller steigt, als ihr Futter kostet. Dazu stehen das Verkaufsalter und der Gewinn nach Futter. Preis- und Futterkurven kommen aus dem Spiel, auch mit Tier-Mods.
@@ -114,6 +120,9 @@ Fonctionne avec ou sans croissance saisonnière. Avec les saisons, les cultures 
 Les données des cultures sont lues depuis la carte chargée, les cultures propres à une carte sont donc prises en compte. Compatible multijoueur et serveur dédié - le serveur et tous les joueurs doivent avoir la même version du mod. Le guide complet se trouve dans l'aide du jeu (ÉCHAP - Aide - Aperçu de l'exploitation). PC/Mac uniquement.
 
 CHANGELOG
+Version 1.4.0.5
+- Animaux : une étable pleine ne cède que le nombre de mâles en surplus nécessaire pour libérer des places. Les vieux mâles dont le prix baisse partent d'abord, puis ceux au plus faible gain après aliment. Après la vente, la liste reste la même.
+
 Version 1.4.0.4
 - Animaux : chaque race garde un mâle reproducteur de sa propre race, comme l'exigent des mods d'animaux comme Enhanced Animal System. S'il manque, un achat de ce mâle précis est proposé.
 - Animaux : les mâles en surnombre et les animaux d'engraissement sont gardés tant que leur valeur augmente plus vite que le coût de leur aliment, avec l'âge de vente et le gain après aliment. Les courbes de prix et d'aliment viennent du jeu, aussi avec des mods d'animaux.
